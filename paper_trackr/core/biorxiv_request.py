@@ -1,3 +1,4 @@
+from paper_trackr.core.identifiers import normalize_doi
 import feedparser
 
 # bioRxiv return feeds for the most recent 30 papers across subject categories, so I don't have to filter by the last 30 days: https://www.biorxiv.org/alertsrss
@@ -32,6 +33,7 @@ def parse_biorxiv_results(feed, authors, keywords):
                 "date": date,
                 "abstract": abstract,
                 "link": link,
+                "doi": normalize_doi(entry.get("doi")) or normalize_doi(link),
                 "keyword": keywords,
             })
 

@@ -2,10 +2,10 @@ import argparse
 import sys
 from pathlib import Path
 from paper_trackr.core import reprocess
-from paper_trackr.core.db_utils import init_db, check_library
+from paper_trackr.core.db_utils import init_db, check_library, accept_journal_article
 from paper_trackr.core.biorxiv_request import search_biorxiv
 from paper_trackr.core.pubmed_request import search_pubmed
-from paper_trackr.core.epmc_request import search_epmc
+from paper_trackr.core.epmc_request import JOURNALS, search_epmc, search_journal
 from paper_trackr.core.mailer import send_email, save_newsletter_html
 from paper_trackr.core.configure_email import configure_email_accounts, get_email_config
 from paper_trackr.core.manage_query import load_search_queries, manage_user_queries
@@ -20,7 +20,7 @@ def handle_manage(args):
     sys.exit(0)
     
 # search for articles using saved queries
-def run_search(search_queries, limit, days):
+def run_search(search_queries, limit, days, *, accept_journal=None):
     new_articles = []
     print("Starting paper-trackr search...")
 
@@ -31,6 +31,12 @@ def run_search(search_queries, limit, days):
 
         print(f"\nQuery {i}:")
         print(f"    sources: {', '.join(sources)}\n")
+
+        if query.get("journals"):
+            for journal in query["journals"]:
+                new_articles.extend(search_journal(journal, keywords, authors, days, limit,
+                                                   accept=accept_journal))
+            continue
 
         if "bioRxiv" in sources:
             print("    Searching bioRxiv...")
@@ -71,6 +77,9 @@ def main():
     parser_manage.add_argument("--clear", action="store_true", help="delete all queries")
     parser_manage.add_argument("--add", action="store_true", help="interactively add a new query")
 
+    parser_manage.add_argument("--journal", choices=list(JOURNALS), action="append",
+                               help="restrict a new Europe PMC query to a journal (repeatable)")
+
     # main arguments
     parser.add_argument("--dry-run", action="store_true", help="run without sending email")
     parser.add_argument("--limit", type=int, default=10, help="limit the number of requested papers")
@@ -80,6 +89,8 @@ def main():
     settings.add_options(parser_config)
     args = parser.parse_args()
 
+    if args.command == "manage" and args.journal and not args.add:
+        parser.error("--journal requires manage --add")
     if args.command == "configure" and settings.overrides(args):
         if args.check or args.import_legacy or args.service_credential:
             parser.error("Configure email and summaries separately.")
@@ -115,7 +126,7 @@ def main():
         sender_email, password, receivers = get_email_config()
 
     search_queries = load_search_queries()
-    new_articles = run_search(search_queries, args.limit, args.days)
+    new_articles = run_search(search_queries, args.limit, args.days, accept_journal=accept_journal_article)
     summarizer = SciTLDRSummarizer(options=options) if options else None
     filtered_articles = prepare_newsletter(new_articles, summarizer)
 

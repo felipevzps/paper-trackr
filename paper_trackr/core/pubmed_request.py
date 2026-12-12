@@ -1,3 +1,4 @@
+from paper_trackr.core.identifiers import normalize_doi
 import requests
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
@@ -49,6 +50,16 @@ def fetch_pubmed_metadata(results):
     response = requests.get(EFETCH_URL, params=params)
     return ET.fromstring(response.content)
 
+def _article_doi(article):
+    # Restrict the search to this article, excluding IDs in its references.
+    for path in ("./PubmedData/ArticleIdList/ArticleId[@IdType='doi']",
+                 "./MedlineCitation/Article/ELocationID[@EIdType='doi']"):
+        for node in article.findall(path):
+            if node.get("ValidYN") != "N" and (doi := normalize_doi(node.text)):
+                return doi
+    return None
+
+
 # parse entrez API results and extract paper abstract and link
 def parse_pubmed_results(root, keywords):
     articles = []
@@ -66,7 +77,7 @@ def parse_pubmed_results(root, keywords):
         month = pub_date_elem.findtext("Month", default="")
         day = pub_date_elem.findtext("Day", default="")
         
-        date = "-".join(filter(None, [year, month, day]))
+        date = "-".join(filter(None, [year, month, day if month else ""])) if year else ""
         if not date: 
             continue # skip paper if date is incomplete
 
@@ -80,8 +91,11 @@ def parse_pubmed_results(root, keywords):
         
         articles.append({
             "title": title,
+            "doi": _article_doi(article),
             "author": ", ".join(authors),
             "source": "PubMed",
+            "journal": article.findtext("./MedlineCitation/Article/Journal/Title"),
+            "issn": article.findtext("./MedlineCitation/Article/Journal/ISSN"),
             "date": date, 
             "abstract": abstract,
             "link": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",

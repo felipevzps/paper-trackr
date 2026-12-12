@@ -220,3 +220,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Journal filters
+
+Add a search for one or more journals indexed by [Europe PMC](https://europepmc.org/RestfulWebService). Enter optional keywords and authors at the prompts. Repeat `--journal` to include multiple titles.
+
+```sh
+paper-trackr manage --add --journal Nature --journal "Nature Communications" --journal "Nature Methods"
+```
+
+The filter matches the journal ISSN and checks both first publication and first indexing in Europe PMC within the requested window. It also checks [Europe PMC updates](https://dev.europepmc.org/doc/EBI_Europe_PMC_Web_Service_Reference.pdf#page=61) in that window for papers first indexed in the last 30 days. This can pick up abstracts added later. Saved articles and their summaries are never replaced by this search. An older paper indexed today can appear with its original publication date. Articles already in the library do not count toward the per-journal limit. Each search checks up to five pages per journal. Coverage depends on indexing and abstract availability. Results without abstracts are skipped. Searches without journal filters keep their original sources. The journal and retrieval provider appear together in the newsletter. Check the publisher's reuse terms before redistributing abstracts.

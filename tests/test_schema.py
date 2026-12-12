@@ -64,3 +64,20 @@ class SchemaTests(unittest.TestCase):
             db_utils.check_library()
         with closing(db_utils.open_library()) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (999,))
+
+    def test_backfill_only_known_journal_labels(self):
+        with closing(db_utils.open_library()) as db, db:
+            db.execute("CREATE TABLE summary_versions (version INTEGER PRIMARY KEY)")
+            db.execute("DROP TABLE article_sources")
+            db.execute("UPDATE articles SET source='Nature Methods (EuropePMC)'")
+            db.execute("INSERT INTO articles (title, source, link) VALUES ('Other', 'MED', 'other')")
+            db.execute("PRAGMA user_version=2")
+            before = schema.fingerprint(db)
+        db_utils.check_library()
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(schema.fingerprint(db), before)
+        known, unknown = sorted(db_utils.get_articles_by_publication_date([1, 2]), key=lambda a: a["id"])
+        self.assertEqual((known["provider"], known["journal"], known["issn"]),
+                         ("EuropePMC", "Nature Methods", "1548-7091"))
+        self.assertIsNone(unknown["provider"])
+        self.assertIsNone(unknown["journal"])
