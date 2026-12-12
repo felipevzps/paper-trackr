@@ -5,6 +5,7 @@ from email.mime.multipart import MIMEMultipart
 
 from paper_trackr.config.global_settings import TEMPLATE_FILE, NEWSLETTER_OUTPUT, write_private
 from paper_trackr.core.renderer import compose_email_body
+from paper_trackr.core.email_renderer import render_email
 
 
 # send newsletter email with new papers
@@ -13,13 +14,14 @@ def send_email(articles, sender_email, receiver_email, password):
         return
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Your daily dose of research is here - See what's new!"
+    subject, plain, html_body = render_email(articles)
+    msg["Subject"] = subject
     msg["From"] = sender_email
     msg["To"] = receiver_email
     msg["X-Entity-Ref-ID"] = "null" # avoid grouping/threading emails by gmail (each email should apper as a new email, even if it has the same subject)
 
-    html_body = compose_email_body(TEMPLATE_FILE, articles)
-    msg.attach(MIMEText(html_body, "html"))
+    msg.attach(MIMEText(plain, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
      
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(),
