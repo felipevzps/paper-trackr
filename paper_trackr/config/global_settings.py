@@ -1,37 +1,50 @@
-from pathlib import Path 
+"""Keep all mutable state outside the installed Python package."""
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-# main.py directory
+from platformdirs import PlatformDirs
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+TEMPLATE_FILE = BASE_DIR / "templates" / "newsletter_template.html"
 
-# config directory
-CONFIG_DIR = BASE_DIR / "config"
+if "PAPER_TRACKR_HOME" in os.environ:
+    DATA_DIR = Path(os.environ["PAPER_TRACKR_HOME"]).expanduser()
+    if not DATA_DIR.is_absolute():
+        raise SystemExit("PAPER_TRACKR_HOME must be an absolute path.")
+    CONFIG_DIR = DATA_DIR / "config"
+    CACHE_DIR = DATA_DIR / "cache"
+else:
+    dirs = PlatformDirs("paper-trackr", appauthor=False)
+    CONFIG_DIR = dirs.user_config_path
+    DATA_DIR = dirs.user_data_path
+    CACHE_DIR = dirs.user_cache_path
+
 ACCOUNTS_FILE = CONFIG_DIR / "accounts.yml"
 SEARCH_QUERIES_FILE = CONFIG_DIR / "search_queries.yml"
-
-# database directory
-DATABASE_DIR = BASE_DIR / "database"
+DATABASE_DIR = DATA_DIR / "database"
 DB_FILE = DATABASE_DIR / "articles.db"
 HISTORY_FILE = DATABASE_DIR / "history.csv"
+NEWSLETTER_OUTPUT = DATA_DIR / "newsletter" / "paper-trackr_newsletter.html"
 
-# template directory 
-TEMPLATES_DIR = BASE_DIR / "templates"
-TEMPLATE_FILE = TEMPLATES_DIR / "newsletter_template.html"
 
-# newsletter directory
-NEWSLETTER_OUTPUT = BASE_DIR / "newsletter" / "paper-trackr_newsletter.html"
+def private_directory(path):
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.is_symlink() or (os.name == "posix" and (
+            path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077)):
+        raise SystemExit("Expected a private directory owned by the current user.")
 
-# scitldr paths
-SCITLDR_DIR = BASE_DIR / "scitldr"
-SCITLDR_DATA_DIR = SCITLDR_DIR / "data"
-SCITLDR_MODEL_DIR = SCITLDR_DIR / "model"
-SCITLDR_OUT_DIR = SCITLDR_DIR / "tldr"
-SCITLDR_DATA_SUBDIR = SCITLDR_DATA_DIR / "paper-trackr_abstracts"
-SCITLDR_SOURCE_FILE = "paper-trackr_abstracts.source" 
-SCITLDR_TEST_FILE = "paper-trackr.tldr"
-SCITLDR_BART_XSUM = "scitldr_bart-xsum.tldr-ao.pt"
 
-# scitldr optimal decoder params for paper-trackr
-BEAM_SIZE = "2"
-LENGTH_PENALTY = "1"
-MAX_LENGTH = "60"
-MIN_LENGTH = "10"
+def write_private(path, text):
+    """Replace a complete file atomically. Never truncate the previous version on error."""
+    private_directory(path.parent)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as f:
+        temporary = Path(f.name)
+        try:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+            f.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)

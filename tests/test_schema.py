@@ -1,0 +1,66 @@
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from paper_trackr.core import db_utils, schema
+
+
+class SchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.db = self.root / "database/articles.db"
+        self.history = self.db.with_name("history.csv")
+        self.enterContext(patch.object(db_utils, "DB_FILE", self.db))
+        self.enterContext(patch.object(db_utils, "HISTORY_FILE", self.history))
+        db_utils.init_db()
+        self.assertFalse((self.root / "backups").exists())
+        db_utils.save_article("Title", "Author", "test", "Abstract.", "https://example.org",
+                              ["topic"], "2025-01-01", "Summary.")
+        with closing(db_utils.open_library()) as db:
+            db.execute("DROP TABLE summary_versions")
+            db.execute("PRAGMA user_version=0")
+
+    def test_backup_before_schema_change_once(self):
+        db_utils.check_library()
+        db_utils.check_library()
+        folder, = (self.root / "backups").iterdir()
+        self.assertFalse((folder / ".incomplete").exists())
+        self.assertEqual((folder / "history.csv").read_bytes(), self.history.read_bytes())
+        with closing(sqlite3.connect(folder / "articles.db")) as old, closing(db_utils.open_library()) as new:
+            self.assertEqual(old.execute("PRAGMA user_version").fetchone(), (0,))
+            self.assertEqual(new.execute("PRAGMA user_version").fetchone(), (len(schema.MIGRATIONS),))
+            self.assertEqual(schema.fingerprint(old), schema.fingerprint(new))
+            self.assertEqual(new.execute("SELECT count(*) FROM summary_versions").fetchone(), (0,))
+
+    def test_damaged_data_rolls_back_ddl_and_rows(self):
+        def unsafe(db):
+            db.execute("CREATE TABLE unexpected (id INTEGER)")
+            db.execute("UPDATE articles SET title='changed'")
+        with patch.object(schema, "MIGRATIONS", (unsafe,)), self.assertRaises(SystemExit):
+            db_utils.check_library()
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("SELECT title FROM articles").fetchone(), ("Title",))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (0,))
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='unexpected'").fetchone())
+
+    def test_disk_full_stops_migration(self):
+        with patch.object(schema.shutil, "copyfileobj", side_effect=OSError(28, "disk full")):
+            with self.assertRaises(SystemExit):
+                db_utils.check_library()
+        folder, = (self.root / "backups").iterdir()
+        self.assertTrue((folder / ".incomplete").exists())
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (0,))
+        db_utils.check_library()
+        self.assertEqual(len(list((self.root / "backups").iterdir())), 2)
+
+    def test_newer_version_is_not_downgraded(self):
+        with closing(db_utils.open_library()) as db:
+            db.execute("PRAGMA user_version=999")
+        with self.assertRaises(SystemExit):
+            db_utils.check_library()
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (999,))

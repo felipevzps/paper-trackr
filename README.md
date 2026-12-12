@@ -17,11 +17,18 @@ Tired of missing out on cool papers? `paper-trackr` keeps an eye on **PubMed**, 
 
 ---
 
-# quick usage
+## Quick start
+
+From this checkout, use Python 3.11 or newer in a virtual environment.
 
 ```bash
-# install the package via pip
-$ pip install paper-trackr
+# from the checkout on Linux or WSL, using a new environment path
+$ python3.11 -m venv ~/.venvs/paper-trackr
+$ source ~/.venvs/paper-trackr/bin/activate
+$ python -m pip install .
+
+# first-time setup only
+$ paper-trackr init
 
 # create your first query (e.g., bioinformatics papers in bioRxiv)
 $ paper-trackr manage --add
@@ -35,6 +42,46 @@ $ paper-trackr configure
 # send papers published in the last 3 days by email
 $ paper-trackr --days 3
 ```
+
+---
+
+## User storage
+
+Run `paper-trackr init` once for a new library. Package updates leave user data outside the Python environment. When a database schema change is required, the application backs up the SQLite database and CSV history in the data directory under `backups/` before applying the change in a transaction. Keep independent copies of important data.
+
+By default, platformdirs selects per-user data, configuration and cache locations. On Linux with default XDG settings, these are `~/.local/share/paper-trackr`, `~/.config/paper-trackr` and `~/.cache/paper-trackr`. Set `PAPER_TRACKR_HOME` to an absolute private directory to group the database, config, cache and newsletter under one root. Use the same setting for scheduled jobs. The HTML output is `newsletter/paper-trackr_newsletter.html` under the data directory.
+
+## Optional SciTLDR summaries
+
+On Linux x86-64 or WSL x86-64 with Conda on PATH, run the following commands to install and verify the optional local summarizer. A fresh installation downloads the [813 MB Fairseq checkpoint](https://huggingface.co/felipevzps/scitldr-bart-xsum-ao-fairseq) without a Hugging Face account. See [SciTLDR setup](SCITLDR.md) for the pinned revision and checksums.
+
+```sh
+paper-trackr models install scitldr
+paper-trackr models doctor scitldr
+```
+
+Use `paper-trackr configure --tldr` to save a preference, or add `--tldr` to a single newsletter run. Use `--no-tldr` to skip summaries for one run. See [summary preferences](SCITLDR.md#summary-preferences).
+
+```sh
+paper-trackr --days 1 --tldr --save_html
+```
+
+The installer copies the weights into the user data directory, downloads and verifies the three Fairseq tokenizer files, builds the isolated CPU environment and runs a local inference check. Allow at least 6 GiB of free disk space for the additional copy, runtime and temporary files. Model commands work before library initialization. For an existing installation, back up your library before upgrading. Use `--dry-run` to skip email delivery during a newsletter run. It still saves new articles.
+
+- The installer reuses `~/scitldr/model/scitldr_bart-xsum.tldr-ao.pt` if present. Override the source with `--checkpoint PATH` for an original or reduced local file, or `--from-hub OWNER/MODEL` for a public mirror of the same reduced weights. Supply `--tokenizer-dir /path/to/SciTLDR-Data` to use local copies of dict.txt, encoder.json and vocab.bpe.
+- `paper-trackr models doctor` verifies the selected installation through a synthetic abstract. It does not read the article database or email configuration.
+- `paper-trackr models remove scitldr` deletes the dedicated managed directory. Keep personal files out of that directory. Your original checkpoint, external Conda environments and library are separate.
+- An existing manual installation still works. Explicit `SCITLDR_PYTHON` or `SCITLDR_DIR` selects manual mode. The defaults in manual mode are `~/miniconda3/envs/scitldr/bin/python` and `~/scitldr`. Without overrides, a verified managed installation takes priority.
+
+Revisit saved articles without a search or email using `paper-trackr summaries --date 2025-05-03 --html`. See [offline reprocessing](SCITLDR.md#reprocess-saved-articles-offline) for missing summaries, regeneration and version history.
+
+The first pass uses the decoder settings from PR #15. Summaries without terminal punctuation get one retry with a 96-token limit instead of 60. If a summary still looks incomplete or inference fails, the newsletter keeps the abstract.
+
+### Adding a summarizer
+
+Implement `paper_trackr.summarizers.Summarizer` and pass it to `prepare_newsletter` in `core/pipeline.py`. The provider receives a mapping of article IDs to abstracts and returns a mapping of IDs to successful summaries. Omit failed articles. The pipeline filters unknown IDs, preserves existing summaries and reads back persisted rows for both delivery formats.
+
+The SciTLDR backend launches `summarizers/scitldr/worker.py` with the isolated interpreter. Only article IDs and abstracts cross the JSON input boundary. The worker can return results out of order. The backend ignores malformed entries and rejects duplicate IDs. Torch and Fairseq stay in the worker.
 
 ---
 
@@ -83,41 +130,27 @@ All queries deleted.
 
 ---
 
-# email alerts (optional)
+# Email alerts on the development branch
 
-To receive email alerts, configure sender and receiver emails:
+For a fresh install from this checkout with native credential storage, install the email extra in a separate environment.
 
-```bash
-# configure
-$ paper-trackr configure
+```sh
+python -m pip install '.[email]'
+# Only for a brand-new library
+paper-trackr init
+paper-trackr configure
+paper-trackr configure --check
 ```
 
-You’ll be prompted to provide:  
-  * Sender email 
-  * **Google App Password**
-  * Receiver emails (you can enter multiple, separated by spaces)
+Enter the sender, comma-separated recipients and a [Google app password](https://support.google.com/accounts/answer/185833) at the hidden prompts. Never enter a password as a command argument. The app stores the account record under a random identifier in Secret Service on Linux, Keychain on macOS or Credential Manager on Windows. The new private accounts.yml holds a provider name and an opaque identifier. Unsupported or inaccessible stores stop setup. There is no plaintext fallback.
 
-```bash
-# configure
-$ paper-trackr configure
+The local check reads and validates the stored record. It does not contact Google, test SMTP authentication, run a search or send mail. Run it in the same context as the scheduler before any switch. Protect the keyring and keep the previous configuration available until recovery has been verified. Reconfiguration leaves the previous keyring entry available for rollback.
 
-# example
-? Enter sender email: your_email@gmail.com
-? Enter sender password (Google App Password): *******************
-? Enter receiver emails (comma-separated): recipient1@gmail.com, recipient2@university.edu
-```
->[!IMPORTANT]
->Google App Password is not your Gmail password.  
->You must generate an App Password via your Google Account → [Create App Password](https://support.google.com/accounts/answer/185833?hl=en)  
+## Unattended service credentials
 
-Once configured, all future `paper-trackr` runs will deliver results directly to your email inbox.  
-See an example below, or [click here to read the latest papers published in bioinformatics.](https://felipevzps.github.io/newsletter/newsletter.html).
+If the service has no unlocked native store, an administrator can provision an encrypted service credential named `paper-trackr-email` via [systemd credentials](https://systemd.io/CREDENTIALS/). Supply a YAML record with sender.email, sender.password and a receiver list containing email fields through the service manager. The program reads only the private runtime credential under `CREDENTIALS_DIRECTORY`. The file must be owned by the service user and inaccessible to other users. The environment variable holds a directory path only.
 
-![](https://github.com/felipevzps/paper-trackr/blob/main/images/email_example.png)
-
->[!NOTE]
->`paper-trackr` does not have a published paper.    
->This image is just an **illustrative example** of the type of email you’ll receive using `paper-trackr`!
+Run `paper-trackr configure --service-credential` once inside the provisioned service context, then run `paper-trackr configure --check` there. Availability depends on the host. A regular cron job without an accessible credential provider requires separate provisioning. Do not store secrets in cron entries, shell scripts or version control.
 
 ---
 

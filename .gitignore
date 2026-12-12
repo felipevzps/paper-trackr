@@ -23,3 +23,25 @@ scitldr_bart-xsum.tldr-ao.pt
 paper-trackr.tldr 
 paper-trackr_abstracts-bin/
 paper-trackr_abstracts/
+
+# Private runtime files and local recovery copies
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.log
+*.bak
+backups/
+accounts.yaml
+search_queries.yaml
+credentials*.json
+client_secret*.json
+token.json
+*.pem
+*.key
+paper_trackr/database/*
+!paper_trackr/database/.keep
