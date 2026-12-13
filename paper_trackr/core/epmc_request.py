@@ -3,6 +3,7 @@ from urllib.parse import quote
 import time
 
 import requests
+from paper_trackr.core.search_response import result_list
 from datetime import date, datetime, timedelta
 
 # API source: https://europepmc.org/RestfulWebService
@@ -44,8 +45,9 @@ def fetch_epmc_results(query):
         "pageSize": 10,
         "resultType": "core" # returns full metadata
     }
-    response = requests.get(EPMC_API_URL, params=params)
-    return response.json().get("resultList", {}).get("result", [])
+    response = requests.get(EPMC_API_URL, params=params, timeout=20)
+    response.raise_for_status()
+    return result_list(response, "resultList", "result", dict)
 
 # parse Europe PMC API results
 def parse_epmc_results(results, keywords):

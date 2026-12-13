@@ -1,5 +1,7 @@
 from paper_trackr.core.identifiers import normalize_doi
 import feedparser
+import requests
+from io import BytesIO
 
 # bioRxiv return feeds for the most recent 30 papers across subject categories, so I don't have to filter by the last 30 days: https://www.biorxiv.org/alertsrss
 
@@ -10,7 +12,12 @@ def build_biorxiv_query(keywords):
 
 # fetch bioRxiv results
 def fetch_biorxiv_results(url):
-    return feedparser.parse(url)
+    response = requests.get(url, timeout=20)
+    response.raise_for_status()
+    feed = feedparser.parse(BytesIO(response.content))
+    if not feed.entries and (feed.bozo or not feed.version):
+        raise requests.RequestException("Invalid RSS feed", response=response)
+    return feed
 
 # parse bioRxiv results
 def parse_biorxiv_results(feed, authors, keywords):

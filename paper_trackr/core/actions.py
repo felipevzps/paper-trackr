@@ -1,6 +1,9 @@
 import argparse
 import sys
 from pathlib import Path
+
+import requests
+
 from paper_trackr.core import reprocess
 from paper_trackr.core.db_utils import init_db, check_library, accept_journal_article
 from paper_trackr.core.biorxiv_request import search_biorxiv
@@ -38,18 +41,23 @@ def run_search(search_queries, limit, days, *, accept_journal=None):
                                                    accept=accept_journal))
             continue
 
-        if "bioRxiv" in sources:
-            print("    Searching bioRxiv...")
-            new_articles.extend(search_biorxiv(keywords, authors)[:limit])
+        for source, search, args in (
+            ("bioRxiv", search_biorxiv, (keywords, authors)),
+            ("PubMed", search_pubmed, (keywords, authors, days)),
+            ("EuropePMC", search_epmc, (keywords, authors, days)),
+        ):
+            if source not in sources:
+                continue
+            print(f"    Searching {source}...")
+            try:
+                new_articles.extend(search(*args)[:limit])
+            except requests.RequestException as exc:
+                # Avoid logging URLs, which can contain private search terms.
+                reason = type(exc.__cause__ or exc).__name__
+                status = f", HTTP {exc.response.status_code}" if exc.response is not None else ""
+                print(f"    [WARNING] Query {i}: {source} unavailable "
+                      f"({reason}{status}). Keeping other results.")
 
-        if "PubMed" in sources:
-            print("    Searching PubMed...")
-            new_articles.extend(search_pubmed(keywords, authors, days)[:limit])
-
-        if "EuropePMC" in sources:
-            print("    Searching EuropePMC...")
-            new_articles.extend(search_epmc(keywords, authors, days)[:limit])
-    
     print("\nSearch finished.\n")
     return new_articles
 

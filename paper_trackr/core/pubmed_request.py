@@ -1,5 +1,6 @@
 from paper_trackr.core.identifiers import normalize_doi
 import requests
+from paper_trackr.core.search_response import result_list
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
@@ -37,8 +38,9 @@ def fetch_pubmed_results(full_query, retmax=10):
         "retmode": "json",
         "retmax": retmax
     }
-    response = requests.get(ESEARCH_URL, params=params)
-    return response.json().get("esearchresult", {}).get("idlist", [])
+    response = requests.get(ESEARCH_URL, params=params, timeout=20)
+    response.raise_for_status()
+    return result_list(response, "esearchresult", "idlist", str)
 
 # fetch papers metadata using efetch
 def fetch_pubmed_metadata(results):
@@ -47,8 +49,12 @@ def fetch_pubmed_metadata(results):
         "id": ",".join(results),
         "retmode": "xml"
     }
-    response = requests.get(EFETCH_URL, params=params)
-    return ET.fromstring(response.content)
+    response = requests.get(EFETCH_URL, params=params, timeout=20)
+    response.raise_for_status()
+    try:
+        return ET.fromstring(response.content)
+    except ET.ParseError as exc:
+        raise requests.RequestException("Invalid PubMed XML", response=response) from exc
 
 def _article_doi(article):
     # Restrict the search to this article, excluding IDs in its references.
