@@ -1,4 +1,4 @@
-"""Shared HTML for the newsletter and website converter."""
+"""Legacy HTML structure consumed by the website converter."""
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -51,7 +51,7 @@ def generate_article_html(articles, *, show_topics=True):
                             Source: {escape(str(a["source"]))}
                         </td>
                         <td align="right" style="font-style: italic;">
-                            Published: {escape(str(a["publication_date"]))}
+                            Published: {escape(str(a.get("publication_date") or ""))}
                         </td>
                     </tr>
                 </table>
