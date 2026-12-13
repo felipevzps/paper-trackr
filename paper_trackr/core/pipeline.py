@@ -1,17 +1,24 @@
 """Prepare articles once for both email and HTML delivery."""
 from paper_trackr.core import db_utils, summary_store
 from paper_trackr.summarizers import Summarizer
+from paper_trackr.core.identifiers import article_url, publication_date
 
 
 def prepare_newsletter(articles, summarizer: Summarizer | None = None):
     saved_ids = []
     for art in articles:
-        if not art.get("abstract") or not db_utils.is_article_new(art["link"], art["title"]):
+        link = article_url(art.get("link"))
+        if not link or not art.get("abstract"):
             continue
+        source = art.get("source", "unknown")
+        provider = art.get("provider") or source
+        if art.get("journal") and source == "EuropePMC":
+            source = f"{art['journal']} ({source})"
         article_id = db_utils.save_article(
-            title=art["title"], author="".join(art["author"]), source=art.get("source", "unknown"),
-            publication_date=art.get("date"), tldr=art.get("tldr"), abstract=art["abstract"],
-            link=art["link"], keyword=art["keyword"],
+            title=art["title"], author="".join(art["author"]), source=source,
+            publication_date=publication_date(art.get("date")), tldr=art.get("tldr"), abstract=art["abstract"],
+            link=link, doi=art.get("doi"), keyword=art["keyword"],
+            provider=provider, journal=art.get("journal"), issn=art.get("issn"),
         )
         if article_id is not None:
             saved_ids.append(article_id)

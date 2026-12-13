@@ -1,4 +1,5 @@
 """Apply ordered SQLite schema changes once, with a verified private backup."""
+from paper_trackr.core.identifiers import normalize_doi, canonical_link
 from contextlib import closing
 import hashlib
 import os
@@ -20,7 +21,37 @@ def add_summary_history(db):
                (article_id, abstract_hash, provider, revision, settings, version)""")
 
 
-MIGRATIONS = (add_summary_history,)
+def add_article_identifiers(db):
+    # A non-unique index retains all historical rows, even past duplicates.
+    db.execute("""CREATE TABLE IF NOT EXISTS article_identifiers (
+        article_id INTEGER PRIMARY KEY REFERENCES articles(id),
+        doi TEXT, canonical_link TEXT)""")
+    db.execute("CREATE INDEX IF NOT EXISTS article_doi ON article_identifiers(doi)")
+    db.execute("CREATE INDEX IF NOT EXISTS article_url ON article_identifiers(canonical_link)")
+    rows = db.execute("SELECT id, link FROM articles")
+    db.executemany("INSERT OR IGNORE INTO article_identifiers VALUES (?, ?, ?)",
+                   ((key, normalize_doi(link), canonical_link(link)) for key, link in rows))
+
+
+def add_article_sources(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS article_sources (
+        article_id INTEGER PRIMARY KEY REFERENCES articles(id),
+        provider TEXT, journal TEXT, issn TEXT)""")
+    # Only decode labels emitted by previous releases. Do not infer a journal
+    # from a title or assume every MED record was retrieved through PubMed.
+    labels = {
+        "Nature (EuropePMC)": ("EuropePMC", "Nature", "0028-0836"),
+        "Nature Methods (EuropePMC)": ("EuropePMC", "Nature Methods", "1548-7091"),
+        "Nature Communications (EuropePMC)": ("EuropePMC", "Nature Communications", "2041-1723"),
+    }
+    for provider in ("PubMed", "bioRxiv", "EuropePMC"):
+        labels[provider] = (provider, None, None)
+    for label, fields in labels.items():
+        db.execute("""INSERT OR IGNORE INTO article_sources (article_id, provider, journal, issn)
+                      SELECT id, ?, ?, ? FROM articles WHERE source=?""", (*fields, label))
+
+
+MIGRATIONS = (add_summary_history, add_article_identifiers, add_article_sources)
 
 
 def fingerprint(db):

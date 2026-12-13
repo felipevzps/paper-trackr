@@ -1,3 +1,4 @@
+from paper_trackr.core.identifiers import normalize_doi, canonical_link
 from contextlib import closing
 import sqlite3
 import re 
@@ -92,36 +93,57 @@ def clean_and_validate_abstract(abstract):
     return abstract
 
 
-def is_article_new(link, title):
-    conn = open_library()
-    c = conn.cursor()
-    # verify if the paper is new
-    c.execute("SELECT id FROM articles WHERE link=? OR title=?", (link, title))
-    result = c.fetchone()
-    conn.close()
-    return result is None
+def _already_saved(db, link, title, doi):
+    match = db.execute("SELECT article_id, doi FROM article_identifiers WHERE canonical_link=?",
+                       (link,)).fetchone()
+    if match:
+        # Learn newly supplied metadata only from the same URL, never a title alone.
+        if doi and not match[1]:
+            db.execute("UPDATE article_identifiers SET doi=? WHERE article_id=? AND doi IS NULL",
+                       (doi, match[0]))
+        return True
+    if doi and db.execute("SELECT 1 FROM article_identifiers WHERE doi=?", (doi,)).fetchone():
+        return True
+    # Different known DOIs can share a title (e.g. editorials).
+    return bool(title and db.execute("""
+        SELECT 1 FROM articles a LEFT JOIN article_identifiers i ON a.id=i.article_id
+        WHERE a.title=? AND (? IS NULL OR i.doi IS NULL) LIMIT 1
+    """, (title, doi)).fetchone())
 
 
-def save_article(title, author, source, abstract, link, keyword, publication_date=None, tldr=None):
+def accept_journal_article(article):
+    """Skip known records before applying the page limit, retaining late DOIs."""
+    if not clean_and_validate_abstract(article["abstract"]):
+        return False
+    with closing(open_library()) as conn, conn:
+        return not _already_saved(conn, canonical_link(article["link"]),
+                                  article["title"], article["doi"])
 
-    # clean and validate abstract 
+
+def save_article(title, author, source, abstract, link, keyword, publication_date=None,
+                 tldr=None, doi=None, *, provider=None, journal=None, issn=None):
     clean_abstract = clean_and_validate_abstract(abstract)
+    if not clean_abstract or not link:
+        return None
 
-    if not clean_abstract and is_article_new(link, title):
-        return None 
-        
-    conn = open_library()
-    c = conn.cursor()
-
-    # convert list keyword to string
     keywords_str = ", ".join(keyword)
-
-    c.execute("INSERT INTO articles (date_added, title, author, source, publication_date, tldr, abstract, link, keyword) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-              (datetime.now(), title, author, source, publication_date, tldr, clean_abstract, link, keywords_str))
-        
-    article_id = c.lastrowid
-    conn.commit()
-    conn.close()
+    doi = normalize_doi(doi) or normalize_doi(link)
+    url = canonical_link(link)
+    with closing(open_library()) as conn, conn:
+        # Serialize the duplicate check and both inserts across overlapping runs.
+        conn.execute("BEGIN IMMEDIATE")
+        if _already_saved(conn, url, title, doi):
+            return None
+        cursor = conn.execute("""
+            INSERT INTO articles (date_added, title, author, source, publication_date,
+                                  tldr, abstract, link, keyword)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (datetime.now(), title, author, source, publication_date, tldr,
+              clean_abstract, link, keywords_str))
+        article_id = cursor.lastrowid
+        conn.execute("INSERT INTO article_identifiers VALUES (?, ?, ?)", (article_id, doi, url))
+        conn.execute("""INSERT INTO article_sources (article_id, provider, journal, issn)
+                        VALUES (?, ?, ?, ?)""", (article_id, provider or source, journal, issn))
     print('    [Saved] article')
 
     log_history({
@@ -175,7 +197,9 @@ def get_articles_by_publication_date(ids, descending=True):
 
     order = "DESC" if descending else "ASC"
     placeholders = ','.join('?' for _ in ids)
-    query = f"SELECT * FROM articles WHERE id IN ({placeholders}) ORDER BY publication_date {order}"
+    query = f"""SELECT a.*, s.provider, s.journal, s.issn
+                FROM articles a LEFT JOIN article_sources s ON a.id=s.article_id
+                WHERE a.id IN ({placeholders}) ORDER BY a.publication_date {order}"""
     c.execute(query, ids)
     articles = [dict(row) for row in c.fetchall()]
     conn.close()
