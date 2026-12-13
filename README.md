@@ -22,19 +22,18 @@ Tired of missing out on cool papers? `paper-trackr` keeps an eye on **PubMed**, 
 Use Python 3.11 or newer. From the repository root, run the following in a virtual environment.
 
 ```bash
-# install paper-trackr with email support
-$ python -m pip install '.[email]'
+# install paper-trackr
+$ python -m pip install .
 
 # create a library once, then add your first query
 $ paper-trackr init
 $ paper-trackr manage --add
 
-# configure email alerts and find new papers from the last 3 days
-$ paper-trackr configure
+# find and save new papers from the last 3 days
 $ paper-trackr --days 3
 ```
 
-To search without sending email, run `paper-trackr --dry-run --days 3`. This still saves new papers, so they won't be emailed on the next run.
+Email alerts are off until you configure them. Add `--save_html` to save the newsletter locally.
 
 On Linux and WSL, the default folders are `~/.local/share/paper-trackr/` for data, `~/.config/paper-trackr/` for settings and `~/.cache/paper-trackr/` for cache.
 
@@ -103,7 +102,9 @@ All queries deleted.
 
 # email alerts (optional)
 
-Run `paper-trackr configure` and enter your Gmail address, recipient addresses separated by commas, and a [Google App Password](https://support.google.com/accounts/answer/185833). Use `paper-trackr configure --check` to check local access without sending an email.
+To enable alerts, run `paper-trackr configure` and enter your Gmail address, recipient addresses separated by commas, and a [Google App Password](https://support.google.com/accounts/answer/185833). Use `paper-trackr configure --check` to check local access without sending an email.
+
+Once configured, each run emails new papers. Use `--dry-run` to skip email for one run. It still saves new papers, so they won't be emailed on the next run.
 
 [See the latest newsletter](https://felipevzps.github.io/newsletter/).
 
@@ -117,7 +118,7 @@ To check for new papers every day at 5 AM, run `crontab -e` and add this line us
 0 5 * * * /path/to/venv/bin/paper-trackr --days 1
 ```
 
-Make sure the scheduled job can read your email credentials.
+If you enable alerts, make sure the scheduled job can read your email credentials.
 
 ---
 
