@@ -12,6 +12,34 @@ from paper_trackr.summarizers.scitldr import settings
 
 
 class CleanInstallTests(unittest.TestCase):
+    def test_search_and_export_without_email_setup(self):
+        from paper_trackr.core import configure_email
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            account = root / "config/accounts.yml"
+            output = root / "newsletter.html"
+            article = dict(title="Study", abstract="Complete abstract.", author=["Author"],
+                           link="https://example.org/1", date="2026-01-01", keyword=["topic"])
+            with (
+                patch.object(db_utils, "DB_FILE", root / "database/articles.db"),
+                patch.object(db_utils, "HISTORY_FILE", root / "history.csv"),
+                patch.object(settings, "SETTINGS", root / "config/summaries.json"),
+                patch.object(configure_email, "ACCOUNTS_FILE", account),
+                patch.object(configure_email, "native_store", side_effect=AssertionError),
+                patch.object(mailer, "NEWSLETTER_OUTPUT", output),
+                patch.object(actions, "load_search_queries", return_value=[]),
+                patch.object(actions, "run_search", return_value=[article]),
+                patch.object(mailer.smtplib, "SMTP_SSL") as smtp,
+                patch.object(sys, "argv", ["paper-trackr", "--days", "3", "--save_html"]),
+            ):
+                db_utils.init_db()
+                actions.main()
+                smtp.assert_not_called()
+                self.assertFalse(account.exists())
+                self.assertIn(article["abstract"], output.read_text())
+                self.assertEqual(db_utils.get_articles_by_publication_date([1])[0]["title"], "Study")
+
     def test_newsletter_delivery_and_web_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

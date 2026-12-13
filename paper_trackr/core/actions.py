@@ -75,7 +75,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="run without sending email")
     parser.add_argument("--limit", type=int, default=10, help="limit the number of requested papers")
     parser.add_argument("--days", type=int, default=3, help="search publications in the last N days")
-    parser.add_argument("--save_html", action="store_true", help="save html page before sending email")
+    parser.add_argument("--save_html", action="store_true", help="save the newsletter as local HTML")
     settings.add_options(parser)
     settings.add_options(parser_config)
     args = parser.parse_args()
@@ -110,33 +110,27 @@ def main():
    
     options = settings.resolve(args, parser)
 
-    # get email configuration if not running with dry-run
-    if not args.dry_run:
-        sender_email, password, receivers = get_email_config()
+    # Validate configured alerts before saving any new articles.
+    account = None if args.dry_run else get_email_config(optional=True)
 
     search_queries = load_search_queries()
     new_articles = run_search(search_queries, args.limit, args.days)
     summarizer = SciTLDRSummarizer(options=options) if options else None
     filtered_articles = prepare_newsletter(new_articles, summarizer)
 
-    # send email if found new papers
-    if not args.dry_run and filtered_articles:
-        print(f"\nSending {len(filtered_articles)} new paper(s) via email...")
+    if not filtered_articles:
+        print("No new papers found.")
+        return
+
+    if account is not None:
+        sender_email, password, receivers = account
+        print(f"Sending {len(filtered_articles)} new paper(s) via email...")
         for receiver in receivers:
             send_email(filtered_articles, sender_email, receiver["email"], password)
-        print("Emails sent successfully!\n")
-    
-    # --save_html: save html if found new papers
-    if args.save_html and filtered_articles:
-        save_newsletter_html(filtered_articles)
+        print("Emails sent successfully!")
+    else:
+        reason = "dry-run" if args.dry_run else "Email alerts are off"
+        print(f"{reason}. Saved {len(filtered_articles)} new paper(s) without sending email.")
 
-    # print message if dont found new papers
-    elif not args.dry_run and not filtered_articles:
-        print("No new paper(s) found - no emails were sent.\n")
-    
-    # --dry-run: print message if user is running with dry-run
-    elif args.dry_run:
-        if filtered_articles:
-            print(f"\ndry-run: {len(filtered_articles)} new paper(s) would have been sent.\n")
-        else:
-            print("dry-run: no new paper(s) found - nothing would have been sent.\n")
+    if args.save_html:
+        save_newsletter_html(filtered_articles)

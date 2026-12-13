@@ -46,6 +46,26 @@ class CredentialTests(unittest.TestCase):
         for value in ("canary-1234", "sender@example.invalid", "recipient@example.invalid"):
             self.assertNotIn(value, output)
 
+    def test_no_account_is_optional_only_for_search(self):
+        self.assertIsNone(email.get_email_config(optional=True))
+        with self.assertRaises(SystemExit):
+            self.invoke("--check")
+        self.store.get_password.assert_not_called()
+        self.smtp.assert_not_called()
+
+    def test_missing_service_credential_stops_before_search(self):
+        self.config.parent.mkdir()
+        self.config.write_text("provider: service")
+        self.config.chmod(0o600)
+        with (patch.dict(os.environ, CREDENTIALS_DIRECTORY=str(self.root)),
+              patch.object(sys, "argv", ["paper-trackr"]),
+              patch.object(actions, "run_search") as search,
+              patch.object(actions.settings, "resolve", return_value=None),
+              self.assertRaises(SystemExit)):
+            actions.main()
+        search.assert_not_called()
+        self.smtp.assert_not_called()
+
     def test_import_readback_without_smtp(self):
         original = self.legacy.read_bytes()
         self.invoke("--import-legacy", str(self.legacy))
