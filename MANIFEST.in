@@ -1,2 +1,1 @@
-recursive-include paper_trackr/database *
-recursive-include paper_trackr/templates *
+include paper_trackr/templates/newsletter_template.html

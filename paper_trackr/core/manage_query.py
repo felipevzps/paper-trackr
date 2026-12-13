@@ -1,6 +1,6 @@
 import yaml
 from pathlib import Path 
-from paper_trackr.config.global_settings import SEARCH_QUERIES_FILE
+from paper_trackr.config.global_settings import SEARCH_QUERIES_FILE, write_private
 
 # format list of keywords as comma-separated string
 def format_keywords(keywords):
@@ -21,9 +21,7 @@ def load_search_queries(silent=False):
 
 # save search queries to search_queries.yaml
 def save_search_queries(queries):
-    SEARCH_QUERIES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(SEARCH_QUERIES_FILE, "w", encoding="utf-8") as f:
-        yaml.dump(queries, f, allow_unicode=True) # use utf-8
+    write_private(SEARCH_QUERIES_FILE, yaml.safe_dump(queries, allow_unicode=True))
 
 # ask user to enter a new query interactively
 def create_query_interactively():
@@ -77,10 +75,7 @@ def manage_user_queries(args):
     elif args.add:
         if not queries and not Path(SEARCH_QUERIES_FILE).exists():
             print("No saved search queries found.")
-            print(f"Creating empty query file at: {SEARCH_QUERIES_FILE}")
-            SEARCH_QUERIES_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with open(SEARCH_QUERIES_FILE, "w", encoding="utf-8") as f:
-                yaml.dump([], f)
+            save_search_queries([])
 
         create_now = input("Would you like to create a new search query? (y/N): ").strip().lower()
         if create_now == "y":

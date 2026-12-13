@@ -1,15 +1,52 @@
+from contextlib import closing
 import sqlite3
 import re 
 import html 
 import csv
-from pathlib import Path
 from datetime import datetime 
-from paper_trackr.config.global_settings import DB_FILE, HISTORY_FILE 
+from paper_trackr.core import schema
+from paper_trackr.config.global_settings import DB_FILE, HISTORY_FILE, private_directory
+
+def open_library():
+    # SQLite's default mode creates a file on a typo or after an accidental deletion.
+    return sqlite3.connect(DB_FILE.as_uri() + "?mode=rw", uri=True)
+
+
+def check_library():
+    if (not DB_FILE.is_file() or DB_FILE.is_symlink()
+            or (DB_FILE.parent / ".incomplete").exists()
+            or (DB_FILE.parent.parent / ".migration-incomplete").exists()):
+        raise SystemExit("Library missing or incomplete. Check your data directory and backups.")
+    private_directory(DB_FILE.parent)
+    if HISTORY_FILE.is_symlink():
+        raise SystemExit("Refusing a linked history file.")
+    try:
+        with closing(open_library()) as db:
+            db.execute("SELECT id, date_added, title, author, source, publication_date, "
+                       "tldr, abstract, link, keyword FROM articles LIMIT 0")
+            if db.execute("SELECT 1 FROM articles LIMIT 1").fetchone():
+                if not HISTORY_FILE.is_file() or HISTORY_FILE.stat().st_size == 0:
+                    raise SystemExit("Missing history. Check your backup before continuing.")
+            else:
+                if not (DB_FILE.parent / ".initialized").is_file() or HISTORY_FILE.exists():
+                    raise SystemExit("Unexpected empty library. Check your backup before continuing.")
+            schema.upgrade(db, DB_FILE, HISTORY_FILE)
+    except (sqlite3.Error, OSError):
+        raise SystemExit("Cannot open the expected library. Check your recovery copy.") from None
+
 
 def init_db():
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS articles (
+    # Never initialize a partially migrated home, even if its database is still absent.
+    if (DB_FILE.parent.parent / ".migration-incomplete").exists():
+        raise SystemExit("Incomplete library. Preserve this directory and verify your backup.")
+    private_directory(DB_FILE.parent.parent)
+    try:
+        DB_FILE.parent.mkdir(mode=0o700, exist_ok=False)
+    except FileExistsError:
+        raise SystemExit("Database directory exists. Refusing to initialize it again.") from None
+    DB_FILE.touch(mode=0o600, exist_ok=False)
+    with closing(open_library()) as c:
+        c.execute('''CREATE TABLE articles (
                     id INTEGER PRIMARY KEY,
                     date_added TIMESTAMP,
                     title TEXT,
@@ -21,8 +58,9 @@ def init_db():
                     link TEXT UNIQUE,
                     keyword TEXT
                 )''')
-    conn.commit()
-    conn.close()
+        c.commit()
+        schema.upgrade(c, DB_FILE, HISTORY_FILE, fresh=True)
+    (DB_FILE.parent / ".initialized").touch(mode=0o600)
 
 
 def clean_and_validate_abstract(abstract):
@@ -55,7 +93,7 @@ def clean_and_validate_abstract(abstract):
 
 
 def is_article_new(link, title):
-    conn = sqlite3.connect(DB_FILE)
+    conn = open_library()
     c = conn.cursor()
     # verify if the paper is new
     c.execute("SELECT id FROM articles WHERE link=? OR title=?", (link, title))
@@ -72,7 +110,7 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
     if not clean_abstract and is_article_new(link, title):
         return None 
         
-    conn = sqlite3.connect(DB_FILE)
+    conn = open_library()
     c = conn.cursor()
 
     # convert list keyword to string
@@ -84,7 +122,7 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
     article_id = c.lastrowid
     conn.commit()
     conn.close()
-    print(f'    [Saved] {title} | {source}')
+    print('    [Saved] article')
 
     log_history({
         "title": title,
@@ -101,10 +139,12 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
 
 
 def log_history(article):
-    with open(HISTORY_FILE, mode="a", newline="") as csvfile:
+    if not HISTORY_FILE.exists():
+        HISTORY_FILE.touch(mode=0o600, exist_ok=False)
+    with open(HISTORY_FILE, mode="a", newline="", encoding="utf-8") as csvfile:
         fieldnames = ["date", "title", "author", "source", "publication_date", "tldr", "abstract", "link", "keyword"]
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        if not Path(HISTORY_FILE).exists():
+        if csvfile.tell() == 0:
             writer.writeheader()
         writer.writerow({
             "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -119,21 +159,17 @@ def log_history(article):
         })
 
 
-def update_tldr_in_storage(articles):
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-
-    for art in articles:
-        if art.get("tldr"):
-            # update tldr in the database
-            c.execute("UPDATE articles SET tldr = ? WHERE link = ?", (art["tldr"], art["link"]))
-
-    conn.commit()
-    conn.close()
+def save_summaries(summaries: dict[int, str]):
+    """Do not replace a TL;DR saved by another process during model inference."""
+    with closing(open_library()) as db, db:
+        db.executemany(
+            "UPDATE articles SET tldr = ? WHERE id = ? AND (tldr IS NULL OR tldr = '')",
+            [(text, article_id) for article_id, text in summaries.items()],
+        )
 
 
 def get_articles_by_publication_date(ids, descending=True):
-    conn = sqlite3.connect(DB_FILE)
+    conn = open_library()
     conn.row_factory = sqlite3.Row 
     c = conn.cursor()
 

@@ -1,5 +1,5 @@
 # paper-trackr
-[![Demo](https://img.shields.io/badge/demo-click%20here-orange.svg)](https://felipevzps.github.io/newsletter/newsletter.html)
+[![Demo](https://img.shields.io/badge/demo-click%20here-orange.svg)](https://felipevzps.github.io/newsletter/)
 [![PyPI version](https://img.shields.io/pypi/v/paper-trackr)](https://pypi.org/project/paper-trackr/)
 [![Status](https://img.shields.io/badge/status-active-success.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -19,22 +19,40 @@ Tired of missing out on cool papers? `paper-trackr` keeps an eye on **PubMed**, 
 
 # quick usage
 
-```bash
-# install the package via pip
-$ pip install paper-trackr
+Use Python 3.11 or newer. From the repository root, run the following in a virtual environment.
 
-# create your first query (e.g., bioinformatics papers in bioRxiv)
+```bash
+# install paper-trackr
+$ python -m pip install .
+
+# create a library once, then add your first query
+$ paper-trackr init
 $ paper-trackr manage --add
 
-# search for papers published in the last 3 days (dry-run = don't send email)
-$ paper-trackr --dry-run --days 3
-
-# (optional) configure sender/receiver emails for alerts
-$ paper-trackr configure
-
-# send papers published in the last 3 days by email
+# find and save new papers from the last 3 days
 $ paper-trackr --days 3
 ```
+
+Email alerts are off until you configure them. Add `--save_html` to save the newsletter locally.
+
+On Linux and WSL, the default folders are `~/.local/share/paper-trackr/` for data, `~/.config/paper-trackr/` for settings and `~/.cache/paper-trackr/` for cache.
+
+---
+
+# SciTLDR summaries (optional)
+
+Add a one-sentence TL;DR above each abstract with [SciTLDR](https://github.com/allenai/scitldr), developed by researchers at AllenAI. On Linux or WSL (x86-64), install Conda and allow at least 6 GiB of free disk space.
+
+```bash
+# install and check the model
+$ paper-trackr models install scitldr
+$ paper-trackr models doctor scitldr
+
+# enable summaries for future runs
+$ paper-trackr configure --tldr
+```
+
+For a single run, use `paper-trackr --days 1 --tldr` to include summaries or `--no-tldr` to skip them.
 
 ---
 
@@ -53,8 +71,7 @@ Enter sources (bioRxiv, PubMed, EuropePMC — comma-separated, or leave empty fo
 Search query saved.
 ```
 >[!NOTE]
->You can also create queries for your favorite researcher / groups!  
->Just include their names in the author sessions.
+>To follow researchers or groups, enter their names in the authors field.
 
 You can check your queries using `manage --list`
 ```bash
@@ -85,78 +102,40 @@ All queries deleted.
 
 # email alerts (optional)
 
-To receive email alerts, configure sender and receiver emails:
+To enable alerts, run `paper-trackr configure`. The example shows the addresses for clarity. The prompts hide your input.
 
-```bash
-# configure
+```console
 $ paper-trackr configure
+? Sender email (hidden): sender@example.com
+? Recipient emails, comma-separated (hidden): reader@example.com, colleague@example.org
+? Google App Password: ****************
+Email configuration verified and saved.
 ```
 
-You’ll be prompted to provide:  
-  * Sender email 
-  * **Google App Password**
-  * Receiver emails (you can enter multiple, separated by spaces)
+> [!IMPORTANT]
+> Use a [Google App Password](https://support.google.com/accounts/answer/185833) instead of your regular Gmail password.
 
-```bash
-# configure
-$ paper-trackr configure
+Run `paper-trackr configure --check` to check local access without sending an email.
 
-# example
-? Enter sender email: your_email@gmail.com
-? Enter sender password (Google App Password): *******************
-? Enter receiver emails (comma-separated): recipient1@gmail.com, recipient2@university.edu
-```
->[!IMPORTANT]
->Google App Password is not your Gmail password.  
->You must generate an App Password via your Google Account → [Create App Password](https://support.google.com/accounts/answer/185833?hl=en)  
+Once configured, each run emails new papers. Use `--dry-run` to skip email for one run. It still saves new papers, so they won't be emailed on the next run.
 
-Once configured, all future `paper-trackr` runs will deliver results directly to your email inbox.  
-See an example below, or [click here to read the latest papers published in bioinformatics.](https://felipevzps.github.io/newsletter/newsletter.html).
-
-![](https://github.com/felipevzps/paper-trackr/blob/main/images/email_example.png)
-
->[!NOTE]
->`paper-trackr` does not have a published paper.    
->This image is just an **illustrative example** of the type of email you’ll receive using `paper-trackr`!
+[See the latest newsletter](https://felipevzps.github.io/newsletter/).
 
 ---
 
 # automating daily paper tracking (optional)
 
-To get the most out of `paper-trackr`, you can automate its execution on a daily basis.  
-By creating a simple bash script and scheduling it with [cron](https://en.wikipedia.org/wiki/Cron), you’ll receive fresh paper updates every day!  
+To check for new papers every day at 5 AM, run `crontab -e` and add this line using the full path to your executable.
 
-Example script: `run-paper-trackr.sh`
-
-```bash
-# create a script to run paper-trackr
-$ mkdir paper-trackr-logs && cd paper-trackr-logs 
-$ vi run-paper-trackr.sh
-
-# content of the script:
-#!/bin/bash
-
-# run paper-trackr (default days is 3)
-paper-trackr --days 1
-
-# make sure your script is executable:
-$ chmod +x run-paper-trackr.sh
+```cron
+0 5 * * * /path/to/venv/bin/paper-trackr --days 1
 ```
 
-Now, you just have to schedule it with a `cron table file`:
-```bash
-# open your cron table file
-$ crontab -e
-
-# add a line like this to run the script every day at 5 AM:
-0 5 * * * /path/to/paper-trackr-logs/run-paper-trackr.sh >> /path/to/paper-trackr-logs/logs/cron.log 2>&1
-```
-
-This ensures that `paper-trackr` will check for new papers every morning and email you if configured!
+If you enable alerts, make sure the scheduled job can read your email credentials.
 
 ---
 
-# contact 
+# contact
 
 For questions, feel free to open an [issue](https://github.com/felipevzps/paper-trackr/issues).
 
@@ -164,26 +143,4 @@ For questions, feel free to open an [issue](https://github.com/felipevzps/paper-
 
 # license
 
-```
-MIT License
-
-Copyright (c) 2025 Felipe Vaz Peres
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+[MIT](LICENSE)
