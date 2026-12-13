@@ -102,7 +102,20 @@ All queries deleted.
 
 # email alerts (optional)
 
-To enable alerts, run `paper-trackr configure` and enter your Gmail address, recipient addresses separated by commas, and a [Google App Password](https://support.google.com/accounts/answer/185833). Use `paper-trackr configure --check` to check local access without sending an email.
+To enable alerts, run `paper-trackr configure`. The example shows the addresses for clarity. The prompts hide your input.
+
+```console
+$ paper-trackr configure
+? Sender email (hidden): sender@example.com
+? Recipient emails, comma-separated (hidden): reader@example.com, colleague@example.org
+? Google App Password: ****************
+Email configuration verified and saved.
+```
+
+> [!IMPORTANT]
+> Use a [Google App Password](https://support.google.com/accounts/answer/185833) instead of your regular Gmail password.
+
+Run `paper-trackr configure --check` to check local access without sending an email.
 
 Once configured, each run emails new papers. Use `--dry-run` to skip email for one run. It still saves new papers, so they won't be emailed on the next run.
 
