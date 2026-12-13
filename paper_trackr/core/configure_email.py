@@ -61,9 +61,16 @@ def service_accounts():
     return private_yaml(directory / CREDENTIAL)
 
 
-def get_email_config():
+def get_email_config(*, optional=False):
     try:
-        ref = private_yaml(ACCOUNTS_FILE)
+        # Only a missing account reference means alerts were never configured.
+        # A missing service credential or an inaccessible store must still fail.
+        try:
+            ref = private_yaml(ACCOUNTS_FILE)
+        except FileNotFoundError:
+            if optional and not ACCOUNTS_FILE.is_symlink():
+                return None
+            raise
         if ref == {"provider": "service"}:
             return validate(service_accounts())
         if (ref["provider"] == "keyring" and set(ref) == {"provider", "id"}
