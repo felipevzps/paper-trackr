@@ -32,6 +32,7 @@ def generate_article_html(articles, *, show_topics=True):
             )
 
         formatted_abstract = tldr_html + abstract_html
+        publication = (a.get("journal") or "").strip() or a["source"]
 
         topic = ""
         if show_topics and a.get("keyword"):
@@ -48,7 +49,7 @@ def generate_article_html(articles, *, show_topics=True):
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:16px; margin-bottom: 12px;">
                     <tr>
                         <td align="left" style="font-style: italic;">
-                            Source: {escape(str(a["source"]))}
+                            Source: {escape(str(publication))}
                         </td>
                         <td align="right" style="font-style: italic;">
                             Published: {escape(str(a.get("publication_date") or ""))}

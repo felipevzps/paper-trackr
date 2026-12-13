@@ -33,6 +33,21 @@ class PipelineTests(unittest.TestCase):
         provider.summarize.assert_called_once()
         self.assertEqual(generate_article_html(rows).count("tl;dr:"), 3)
 
+    def test_website_prefers_journal_and_falls_back_to_source(self):
+        self.articles[0].update(source="PubMed", journal="Science & Research")
+        self.articles[1].update(source="MED", provider="EuropePMC", journal="Nature Methods")
+        self.articles[2].update(source="bioRxiv")
+        self.articles[3].update(source="PubMed", journal="   ")
+
+        rows = prepare_newsletter(self.articles)
+        html = generate_article_html(rows)
+
+        self.assertIn("Source: Science &amp; Research", html)
+        self.assertIn("Source: Nature Methods", html)
+        self.assertIn("Source: bioRxiv", html)
+        self.assertEqual(html.count("Source: PubMed"), 1)
+        self.assertNotIn("Source: MED", html)
+
     def test_keep_concurrent_summary(self):
         def summarize(abstracts):
             db_utils.save_summaries({1: "Saved while waiting."})
