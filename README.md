@@ -2,7 +2,7 @@
 [![Demo](https://img.shields.io/badge/demo-click%20here-orange.svg)](https://felipevzps.github.io/newsletter/)
 [![PyPI version](https://img.shields.io/pypi/v/paper-trackr)](https://pypi.org/project/paper-trackr/)
 [![Status](https://img.shields.io/badge/status-active-success.svg)]()
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/felipevzps/paper-trackr/blob/main/LICENSE)
 
 Tired of missing out on cool papers? `paper-trackr` keeps an eye on **PubMed**, **EuropePMC**, and **bioRxiv** for you, scanning recent papers and sending to you via email. Just set your keywords and authors, and let it do the digging!
 
@@ -19,11 +19,11 @@ Tired of missing out on cool papers? `paper-trackr` keeps an eye on **PubMed**, 
 
 # quick usage
 
-Use Python 3.11 or newer. From the repository root, run the following in a virtual environment.
+Use Python 3.11 or newer in a virtual environment.
 
 ```bash
 # install paper-trackr
-$ python -m pip install .
+$ python -m pip install paper-trackr
 
 # create a library once, then add your first query
 $ paper-trackr init
@@ -143,4 +143,4 @@ For questions, feel free to open an [issue](https://github.com/felipevzps/paper-
 
 # license
 
-[MIT](LICENSE)
+[MIT](https://github.com/felipevzps/paper-trackr/blob/main/LICENSE)
