@@ -4,8 +4,8 @@ from pathlib import Path
 
 import requests
 
-from paper_trackr.core import enrichment, publications, reprocess
-from paper_trackr.core.db_utils import init_db, check_library, accept_journal_article
+from paper_trackr.core import delivery, enrichment, newsletter, publications, reprocess
+from paper_trackr.core.db_utils import init_db, check_library, accept_journal_article, articles_since
 from paper_trackr.core.biorxiv_request import search_biorxiv
 from paper_trackr.core.pubmed_request import search_pubmed
 from paper_trackr.core.epmc_request import JOURNALS, search_epmc, search_journal
@@ -23,7 +23,7 @@ def handle_manage(args):
     sys.exit(0)
     
 # search for articles using saved queries
-def run_search(search_queries, limit, days, *, accept_journal=None):
+def run_search(search_queries, limit, days, *, accept_journal=None, report=None):
     new_articles = []
     print("Starting paper-trackr search...")
 
@@ -37,8 +37,16 @@ def run_search(search_queries, limit, days, *, accept_journal=None):
 
         if query.get("journals"):
             for journal in query["journals"]:
+                failed = False
+
+                def unavailable():
+                    nonlocal failed
+                    failed = True
+
                 new_articles.extend(search_journal(journal, keywords, authors, days, limit,
-                                                   accept=accept_journal))
+                                                   accept=accept_journal, on_failure=unavailable))
+                if report:
+                    report.record("EuropePMC", not failed)
             continue
 
         for source, search, args in (
@@ -51,7 +59,11 @@ def run_search(search_queries, limit, days, *, accept_journal=None):
             print(f"    Searching {source}...")
             try:
                 new_articles.extend(search(*args)[:limit])
+                if report:
+                    report.record(source, True)
             except requests.RequestException as exc:
+                if report:
+                    report.record(source, False)
                 # Avoid logging URLs, which can contain private search terms.
                 reason = type(exc.__cause__ or exc).__name__
                 status = f", HTTP {exc.response.status_code}" if exc.response is not None else ""
@@ -91,6 +103,10 @@ def main():
 
     parser_manage.add_argument("--journal", choices=list(JOURNALS), action="append",
                                help="restrict a new Europe PMC query to a journal (repeatable)")
+
+    parser.add_argument("--email-type", choices=("all", "journal", "preprint"), default="all")
+    parser.add_argument("--notify-publications", action="store_true",
+                        help="include previously unnotified bioRxiv publication events in email")
 
     # main arguments
     parser.add_argument("--dry-run", action="store_true", help="run without sending email")
@@ -142,24 +158,26 @@ def main():
     # Validate configured alerts before saving any new articles.
     account = None if args.dry_run else get_email_config(optional=True)
 
-    search_queries = load_search_queries()
-    new_articles = run_search(search_queries, args.limit, args.days, accept_journal=accept_journal_article)
-    summarizer = SciTLDRSummarizer(options=options) if options else None
-    filtered_articles = prepare_newsletter(new_articles, summarizer)
+    recipients = [r["email"] for r in account[2]] if account else []
+    selection = "journal_article" if args.email_type == "journal" else args.email_type
+    with newsletter.collection() as run:
+        new_articles = run_search(load_search_queries(), args.limit, args.days,
+                                  accept_journal=accept_journal_article, report=run)
+        summarizer = SciTLDRSummarizer(options=options) if options else None
+        filtered_articles = prepare_newsletter(new_articles, summarizer, recipients=recipients,
+                                               selection=selection)
+        run.count = len(filtered_articles)
+        if args.save_html and run.previous_id is not None:
+            filtered_articles = articles_since(run.previous_id)
 
+    if run.status in ("partial", "failed"):
+        raise SystemExit("Collection incomplete. Saved results retained, delivery deferred.")
     if not filtered_articles:
         print("No new papers found.")
-        return
-
-    if account is not None:
-        sender_email, password, receivers = account
-        print(f"Sending {len(filtered_articles)} new paper(s) via email...")
-        for receiver in receivers:
-            send_email(filtered_articles, sender_email, receiver["email"], password)
-        print("Emails sent successfully!")
-    else:
-        reason = "dry-run" if args.dry_run else "Email alerts are off"
-        print(f"{reason}. Saved {len(filtered_articles)} new paper(s) without sending email.")
-
-    if args.save_html:
+    if args.save_html and filtered_articles:
         save_newsletter_html(filtered_articles)
+    if account:
+        delivery.deliver(account, selection, args.notify_publications, send_email)
+    elif filtered_articles:
+        reason = "dry-run" if args.dry_run else "Email alerts are off"
+        print(f"{reason}. Saved {run.count} new paper(s) without sending email.")
