@@ -44,4 +44,3 @@ token.json
 *.pem
 *.key
 paper_trackr/database/*
-!paper_trackr/database/.keep
