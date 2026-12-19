@@ -100,6 +100,8 @@ def parse_pubmed_results(root, keywords):
             "doi": _article_doi(article),
             "author": ", ".join(authors),
             "source": "PubMed",
+            "publication_types": [node.text for node in article.findall(
+                "./MedlineCitation/Article/PublicationTypeList/PublicationType")],
             "journal": article.findtext("./MedlineCitation/Article/Journal/Title"),
             "issn": article.findtext("./MedlineCitation/Article/Journal/ISSN"),
             "date": date, 
