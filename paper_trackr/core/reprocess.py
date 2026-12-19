@@ -3,11 +3,11 @@ from contextlib import closing
 from datetime import date
 import sqlite3
 
-from paper_trackr.config.global_settings import NEWSLETTER_OUTPUT, TEMPLATE_FILE, write_private
+from paper_trackr.config.global_settings import NEWSLETTER_OUTPUT, write_private
 from paper_trackr.summarizers.scitldr import settings
 from paper_trackr.summarizers.scitldr.backend import SciTLDRSummarizer
 from . import db_utils, summary_store
-from .renderer import compose_email_body
+from .email_renderer import render_email
 
 
 def add_parser(commands):
@@ -25,8 +25,13 @@ def _rows(day):
     with closing(db_utils.open_library()) as db:
         db.row_factory = sqlite3.Row
         return [dict(row) for row in db.execute("""
-            SELECT * FROM articles WHERE substr(date_added, 1, 10) = ?
-            ORDER BY publication_date DESC, id
+            SELECT a.id, a.title, a.author, a.source, a.abstract, a.link, a.tldr,
+                   c.published_at AS publication_date, s.journal
+            FROM articles a
+            JOIN article_classification c ON c.article_id=a.id
+            LEFT JOIN article_sources s ON s.article_id=a.id
+            WHERE substr(a.date_added, 1, 10) = ?
+            ORDER BY c.published_at DESC, a.id
         """, (day.isoformat(),))]
 
 
@@ -52,7 +57,8 @@ def handle(args, parser):
                 rows = _rows(args.date)
         if args.html:
             output = NEWSLETTER_OUTPUT.with_name(f"paper-trackr-{args.date.isoformat()}.html")
-            write_private(output, compose_email_body(TEMPLATE_FILE, rows, day=args.date, show_topics=False))
+            _, _, preview = render_email(rows, day=args.date)
+            write_private(output, preview)
             print(f"Saved {output.name}")
         if generate and saved < requested:
             raise SystemExit("Some summaries were unavailable or changed concurrently. Existing text was kept.")

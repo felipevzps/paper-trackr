@@ -19,7 +19,6 @@ dependencies = [
 include-package-data = false
 
 [tool.setuptools.package-data]
-"paper_trackr" = ["templates/newsletter_template.html"]
 "paper_trackr.summarizers.scitldr" = ["conda-linux-64.lock", "pip-linux-64.lock"]
 
 [tool.setuptools.packages.find]

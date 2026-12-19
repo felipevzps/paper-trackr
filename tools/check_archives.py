@@ -6,7 +6,6 @@ import tarfile
 import zipfile
 
 DATA = {
-    "paper_trackr/templates/newsletter_template.html",
     "paper_trackr/summarizers/scitldr/conda-linux-64.lock",
     "paper_trackr/summarizers/scitldr/pip-linux-64.lock",
 }
@@ -26,15 +25,14 @@ def check(entries):
         if name.startswith("paper_trackr/"):
             if path.suffix != ".py" and name not in DATA:
                 raise ValueError("Unexpected application data in package")
-        elif not (name in {"README.md", "LICENSE", "PKG-INFO", "pyproject.toml", "setup.cfg",
-                           "MANIFEST.in"} or
+        elif not (name in {"README.md", "LICENSE", "PKG-INFO", "pyproject.toml", "setup.cfg"} or
                   re.fullmatch(r"tests/test_[\w]+\.py|paper_trackr\.egg-info/[\w.-]+", name) or
                   re.fullmatch(r"paper_trackr-[\w.+-]+\.dist-info/(?:licenses/LICENSE|[\w.]+)", name)):
             raise ValueError("Unexpected distribution file")
         if BLOCKED.search(content):
             raise ValueError("Private data pattern in distribution")
     if not DATA.issubset(seen):
-        raise ValueError("Missing template or model lock")
+        raise ValueError("Missing model lock")
 
 
 def inspect(directory):

@@ -6,7 +6,6 @@ from tempfile import NamedTemporaryFile
 from platformdirs import PlatformDirs
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TEMPLATE_FILE = BASE_DIR / "templates" / "newsletter_template.html"
 
 if "PAPER_TRACKR_HOME" in os.environ:
     DATA_DIR = Path(os.environ["PAPER_TRACKR_HOME"]).expanduser()

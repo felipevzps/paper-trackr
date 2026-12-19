@@ -3,12 +3,9 @@ import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
-from paper_trackr.config.global_settings import TEMPLATE_FILE, NEWSLETTER_OUTPUT, write_private
-from paper_trackr.core.renderer import compose_email_body
 from paper_trackr.core.email_renderer import render_email
 
 
-# send newsletter email with new papers
 class UncertainDelivery(SystemExit):
     """The server may have accepted the message before the connection failed."""
 
@@ -42,10 +39,3 @@ def send_email(articles, sender_email, receiver_email, password):
         if submitting and not isinstance(exc, (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused)):
             raise UncertainDelivery("SMTP acceptance unknown. Verify before retrying.") from None
         raise SystemExit("Email delivery failed. Check SMTP access and account settings.") from None
-
-
-# save newsletter html using template
-def save_newsletter_html(articles):
-    html_body = compose_email_body(TEMPLATE_FILE, articles)
-    write_private(NEWSLETTER_OUTPUT, html_body)
-    print("Newsletter HTML saved.")
