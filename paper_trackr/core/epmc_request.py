@@ -77,7 +77,10 @@ def parse_epmc_results(results, keywords):
         else:
             link = ""
 
+        metadata = result.get("pubTypeList")
+        types = metadata.get("pubType") if isinstance(metadata, dict) else None
         articles.append({
+            "publication_types": types if isinstance(types, (list, str)) else (),
             "title": title,
             "author": author,
             "source": source,
@@ -121,7 +124,7 @@ def _journal_page(params):
         time.sleep(1)
 
 
-def search_journal(journal, keywords, authors, days, limit, *, accept=None):
+def search_journal(journal, keywords, authors, days, limit, *, accept=None, on_failure=None):
     """Search one journal. Bound pagination even when the API repeats a cursor."""
     if journal not in JOURNALS or limit <= 0:
         return []
@@ -143,6 +146,8 @@ def search_journal(journal, keywords, authors, days, limit, *, accept=None):
             if not isinstance(rows, list):
                 raise ValueError
         except (requests.RequestException, KeyError, TypeError, ValueError):
+            if on_failure:
+                on_failure()
             print(f"Europe PMC unavailable for {journal}. Keeping other results.")
             break
         for result in rows:

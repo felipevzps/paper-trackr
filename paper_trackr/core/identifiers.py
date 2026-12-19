@@ -12,7 +12,11 @@ def normalize_doi(value):
         if url.scheme.lower() in ("http", "https"):
             value = unquote(url.path.lstrip("/"), errors="strict")
             if url.hostname in ("biorxiv.org", "www.biorxiv.org"):
-                match = re.fullmatch(r"content/(10\.1101/[0-9.]+?)(?:v\d+)?(?:\.full(?:\.pdf)?|\.abstract)?/?", value)
+                # Some older RSS links prefixed a 10.64898 DOI with 10.1101/.
+                match = re.fullmatch(
+                    r"content/(?:10\.1101/(?=10\.64898/))?"
+                    r"(10\.(?:1101|64898)/[0-9]+(?:\.[0-9]+)*)"
+                    r"(?:v\d+)?(?:\.full(?:\.pdf)?|\.abstract)?/?", value)
                 return match[1] if match else None
             if url.hostname not in ("doi.org", "dx.doi.org"):
                 return None
