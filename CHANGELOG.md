@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0
+
+### Publications and alerts
+
+- Distinguish journal articles from preprints using source metadata. A journal label alone does not establish peer review.
+- Run `paper-trackr publications` to match saved bioRxiv preprints to journal publications. Use `paper-trackr enrich` to fill gaps in saved PubMed metadata. Both commands contact the respective services only when requested.
+- Filter new alerts with `--email-type all`, `journal` or `preprint`. Use `--notify-publications` to include publication events. The first notification can include historical matches.
+- Defer email after incomplete searches and retry pending deliveries per recipient. Check ambiguous submissions before resending.
+
+### Upgrading
+
+- The first library upgrade backs up existing data before migrating to SQLite schema 7. Keep the backup for rollback.
+- **HTML format change.** `--save_html` now uses the email layout. Update any scripts that parse the previous template. Static sites can use the read-only SQLite views documented in the README.
+- Remove unused SciTLDR scripts and database placeholders. Existing user libraries and installed models remain outside the package.
+
 ## 1.1.0
 
 ### Getting started
