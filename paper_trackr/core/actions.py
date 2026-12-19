@@ -9,7 +9,8 @@ from paper_trackr.core.db_utils import init_db, check_library, accept_journal_ar
 from paper_trackr.core.biorxiv_request import search_biorxiv
 from paper_trackr.core.pubmed_request import search_pubmed
 from paper_trackr.core.epmc_request import JOURNALS, search_epmc, search_journal
-from paper_trackr.core.mailer import send_email, save_newsletter_html
+from paper_trackr.core.mailer import send_email
+from paper_trackr.core.email_renderer import save_newsletter_html
 from paper_trackr.core.configure_email import configure_email_accounts, get_email_config
 from paper_trackr.core.manage_query import load_search_queries, manage_user_queries
 from paper_trackr.core.pipeline import prepare_newsletter
@@ -112,7 +113,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="run without sending email")
     parser.add_argument("--limit", type=int, default=10, help="limit the number of requested papers")
     parser.add_argument("--days", type=int, default=3, help="search publications in the last N days")
-    parser.add_argument("--save_html", action="store_true", help="save the newsletter as local HTML")
+    parser.add_argument("--save_html", action="store_true", help="save the email layout as local HTML")
     settings.add_options(parser)
     settings.add_options(parser_config)
     args = parser.parse_args()

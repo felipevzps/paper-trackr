@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from paper_trackr.core import actions, db_utils, mailer
+from paper_trackr.core import actions, db_utils, mailer, email_renderer
 from paper_trackr.summarizers.scitldr import settings
 
 
@@ -27,7 +27,7 @@ class CleanInstallTests(unittest.TestCase):
                 patch.object(settings, "SETTINGS", root / "config/summaries.json"),
                 patch.object(configure_email, "ACCOUNTS_FILE", account),
                 patch.object(configure_email, "native_store", side_effect=AssertionError),
-                patch.object(mailer, "NEWSLETTER_OUTPUT", output),
+                patch.object(email_renderer, "NEWSLETTER_OUTPUT", output),
                 patch.object(actions, "load_search_queries", return_value=[]),
                 patch.object(actions, "run_search", return_value=[article]),
                 patch.object(mailer.smtplib, "SMTP_SSL") as smtp,
@@ -54,7 +54,7 @@ class CleanInstallTests(unittest.TestCase):
                 patch.object(db_utils, "DB_FILE", root / "database/articles.db"),
                 patch.object(db_utils, "HISTORY_FILE", root / "history.csv"),
                 patch.object(settings, "SETTINGS", root / "config/summaries.json"),
-                patch.object(mailer, "NEWSLETTER_OUTPUT", output),
+                patch.object(email_renderer, "NEWSLETTER_OUTPUT", output),
                 patch.object(actions, "load_search_queries", return_value=[query]),
                 patch.object(actions, "search_pubmed", return_value=[article]),
                 patch.object(actions, "get_email_config", return_value=(sender, secret, [{"email": recipient}])),

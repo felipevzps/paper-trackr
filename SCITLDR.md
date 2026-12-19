@@ -57,7 +57,7 @@ paper-trackr summaries --date 2025-05-03 --missing --html
 paper-trackr summaries --date 2025-05-03 --regenerate
 ```
 
-The preview is stored under `newsletter/paper-trackr-YYYY-MM-DD.html` in the application data directory. Repeating the export updates that dated preview. The regular newsletter file stays separate. The preview omits matched topics. Inspect content and links before sharing it.
+The preview is stored under `newsletter/paper-trackr-YYYY-MM-DD.html` in the application data directory. Repeating the export updates that dated preview. The regular newsletter file stays separate. The dated preview uses the email layout and omits matched topics. Inspect content and links before sharing it.
 
 Both generation modes opt into local inference for the command only. They accept the same device, batch and decoding options as a newsletter run. Missing-only mode keeps existing TL;DRs and can reuse an exact cached result. Regeneration bypasses the cache and changes only records with successful results. A nonzero exit status indicates incomplete processing or an error. Successful partial results can be saved.
 

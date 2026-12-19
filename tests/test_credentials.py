@@ -123,7 +123,7 @@ class CredentialTests(unittest.TestCase):
     def test_smtp_failure_redacted(self):
         self.smtp.return_value.__enter__.return_value.login.side_effect = (
             smtplib.SMTPAuthenticationError(535, b"canary-1234"))
-        with patch.object(mailer, "compose_email_body", return_value="test"), self.assertRaises(SystemExit) as err:
+        with self.assertRaises(SystemExit) as err:
             mailer.send_email([{}], "sender@example.invalid", "recipient@example.invalid", "canary-1234")
         self.assert_clean(str(err.exception))
         self.assertTrue(self.smtp.call_args.kwargs["context"].check_hostname)

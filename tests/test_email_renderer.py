@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from paper_trackr.core import mailer
+from paper_trackr.core import mailer, email_renderer
 from paper_trackr.core.email_renderer import render_email
 
 
@@ -30,32 +30,31 @@ class EmailTests(unittest.TestCase):
             self.assertNotIn("secret", body)
         self.assertIn("Ana &amp; 李", parts[1].get_content())
         self.assertIn("A &lt;study&gt;", parts[1].get_content())
-        with TemporaryDirectory() as tmp, patch.object(mailer, "NEWSLETTER_OUTPUT", Path(tmp)/"out.html"):
-            mailer.save_newsletter_html([self.article])
-            page = mailer.NEWSLETTER_OUTPUT.read_text()
+        with TemporaryDirectory() as tmp, patch.object(email_renderer, "NEWSLETTER_OUTPUT", Path(tmp)/"out.html"):
+            email_renderer.save_newsletter_html([self.article])
+            page = email_renderer.NEWSLETTER_OUTPUT.read_text()
             self.assertIn("private-topic", page)
             for private in ("a@example.invalid", "b@example.invalid", "secret"):
                 self.assertNotIn(private, page)
-            self.assertIn("Read full paper", page)
-            self.assertIn("tl;dr:", page)
+            self.assertEqual(page, render_email([self.article])[2])
+            self.assertIn("TL;DR", page)
 
-    def test_website_topic_badges_stay_with_their_articles(self):
+    def test_saved_topic_badges_stay_with_their_articles(self):
         import re
         from html import unescape
 
         articles = [dict(self.article, keyword="RNA, plants & fungi"),
                     dict(self.article, keyword="soil", tldr=None),
                     dict(self.article, keyword="")]
-        with TemporaryDirectory() as tmp, patch.object(mailer, "NEWSLETTER_OUTPUT", Path(tmp)/"out.html"):
-            mailer.save_newsletter_html(articles)
-            page = mailer.NEWSLETTER_OUTPUT.read_text()
-        # The website converter reads the colored span inside each article.
-        cards = page.split('<div style="margin-bottom: 30px;">')[1:]
+        with TemporaryDirectory() as tmp, patch.object(email_renderer, "NEWSLETTER_OUTPUT", Path(tmp)/"out.html"):
+            email_renderer.save_newsletter_html(articles)
+            page = email_renderer.NEWSLETTER_OUTPUT.read_text()
+        cards = page.split('<div style="padding:26px 0;border-bottom:1px solid #a9b7c9">')[1:]
         self.assertEqual(len(cards), 3)
-        badges = [re.findall(r'<span style="background-color:[^"]*">([^<]*)</span>', card)
+        badges = [re.findall(r'<span style="display:inline-block;background-color:[^"]*">([^<]*)</span>', card)
                   for card in cards]
         self.assertEqual([[unescape(value) for value in badge] for badge in badges],
-                         [["RNA, plants & fungi"], ["soil"], []])
+                         [["RNA", "plants & fungi"], ["soil"], []])
 
     def test_missing_fields_and_unsafe_links(self):
         article = dict(self.article, tldr=None, abstract=None, link="javascript:alert(1)")

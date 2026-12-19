@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from paper_trackr.core import actions, db_utils, mailer
+from paper_trackr.core import actions, db_utils, email_renderer
 
 
 class NewsletterTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class NewsletterTests(unittest.TestCase):
                 patch.object(actions, "send_email") as send,
                 patch.object(db_utils, "DB_FILE", root / "db" / "articles.db"),
                 patch.object(db_utils, "HISTORY_FILE", root / "history.csv"),
-                patch.object(mailer, "NEWSLETTER_OUTPUT", output),
+                patch.object(email_renderer, "NEWSLETTER_OUTPUT", output),
                 patch("paper_trackr.summarizers.scitldr.backend.subprocess.run", side_effect=error) as run,
             ):
                 run.return_value.stdout = '[{"id":1,"text":"A & B."}]'
@@ -47,7 +47,7 @@ class NewsletterTests(unittest.TestCase):
             with self.subTest(error=error):
                 summary, html = self.run_newsletter(error=error)
                 self.assertIsNone(summary)
-                self.assertNotIn("tl;dr:", html.lower())
+                self.assertNotIn("tl;dr", html.lower())
                 self.assertIn("Original abstract.", html)
 
     def test_disabled_by_default(self):

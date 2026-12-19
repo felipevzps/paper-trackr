@@ -2,6 +2,7 @@
 from datetime import date
 from html import escape
 
+from paper_trackr.config.global_settings import NEWSLETTER_OUTPUT, write_private
 from paper_trackr.core.generate_color import keyword_to_pastel_color
 from paper_trackr.core.identifiers import article_url
 
@@ -62,6 +63,12 @@ def render_email(articles, *, day=None):
         sections.append(story(url, topics, *map(escape, (journal, published, title, author,
                                                          summary, abstract))))
     return subject, "\n\n".join(text), layout(escape(edition), stamp, sections)
+
+
+def save_newsletter_html(articles):
+    """Save the same HTML as the email without requiring SMTP credentials."""
+    write_private(NEWSLETTER_OUTPUT, render_email(articles)[2])
+    print("Newsletter HTML saved.")
 
 
 def page(subject, body, *, width=680):
