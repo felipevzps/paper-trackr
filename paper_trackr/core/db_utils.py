@@ -5,7 +5,7 @@ import re
 import html 
 import csv
 from datetime import datetime 
-from paper_trackr.core import schema
+from paper_trackr.core import classification, publications, schema
 from paper_trackr.config.global_settings import DB_FILE, HISTORY_FILE, private_directory
 
 def open_library():
@@ -93,7 +93,7 @@ def clean_and_validate_abstract(abstract):
     return abstract
 
 
-def _already_saved(db, link, title, doi):
+def _already_saved(db, link, title, doi, source, types):
     match = db.execute("SELECT article_id, doi FROM article_identifiers WHERE canonical_link=?",
                        (link,)).fetchone()
     if match:
@@ -101,14 +101,23 @@ def _already_saved(db, link, title, doi):
         if doi and not match[1]:
             db.execute("UPDATE article_identifiers SET doi=? WHERE article_id=? AND doi IS NULL",
                        (doi, match[0]))
+            publications.on_identifier(db, match[0], doi)
         return True
-    if doi and db.execute("SELECT 1 FROM article_identifiers WHERE doi=?", (doi,)).fetchone():
+    if doi and db.execute("""SELECT 1 FROM article_identifiers WHERE doi=?
+                             UNION ALL SELECT 1 FROM publication_checks WHERE preprint_doi=?""",
+                          (doi, doi)).fetchone():
         return True
-    # Different known DOIs can share a title (e.g. editorials).
+    # A shared title must not collapse a preprint and its journal publication.
+    kind = classification.classify(source, types)[0]
     return bool(title and db.execute("""
         SELECT 1 FROM articles a LEFT JOIN article_identifiers i ON a.id=i.article_id
-        WHERE a.title=? AND (? IS NULL OR i.doi IS NULL) LIMIT 1
-    """, (title, doi)).fetchone())
+        LEFT JOIN publication_checks p ON p.preprint_id=a.id
+        LEFT JOIN article_classification c ON c.article_id=a.id
+        WHERE a.title=? AND (? IS NULL OR COALESCE(i.doi,p.preprint_doi) IS NULL)
+          AND NOT (c.publication_type='preprint' AND ?='journal_article')
+          AND NOT (c.publication_type='journal_article' AND ?='preprint')
+        LIMIT 1
+    """, (title, doi, kind, kind)).fetchone())
 
 
 def accept_journal_article(article):
@@ -117,11 +126,12 @@ def accept_journal_article(article):
         return False
     with closing(open_library()) as conn, conn:
         return not _already_saved(conn, canonical_link(article["link"]),
-                                  article["title"], article["doi"])
+                                  article["title"], article["doi"], article["source"],
+                                  article.get("publication_types", ()))
 
 
 def save_article(title, author, source, abstract, link, keyword, publication_date=None,
-                 tldr=None, doi=None, *, provider=None, journal=None, issn=None):
+                 tldr=None, doi=None, *, provider=None, journal=None, issn=None, publication_types=()):
     clean_abstract = clean_and_validate_abstract(abstract)
     if not clean_abstract or not link:
         return None
@@ -132,7 +142,7 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
     with closing(open_library()) as conn, conn:
         # Serialize the duplicate check and both inserts across overlapping runs.
         conn.execute("BEGIN IMMEDIATE")
-        if _already_saved(conn, url, title, doi):
+        if _already_saved(conn, url, title, doi, source, publication_types):
             return None
         cursor = conn.execute("""
             INSERT INTO articles (date_added, title, author, source, publication_date,
@@ -144,6 +154,8 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
         conn.execute("INSERT INTO article_identifiers VALUES (?, ?, ?)", (article_id, doi, url))
         conn.execute("""INSERT INTO article_sources (article_id, provider, journal, issn)
                         VALUES (?, ?, ?, ?)""", (article_id, provider or source, journal, issn))
+        classification.record(conn, article_id, source, publication_date, publication_types)
+        publications.on_identifier(conn, article_id, doi)
     print('    [Saved] article')
 
     log_history({

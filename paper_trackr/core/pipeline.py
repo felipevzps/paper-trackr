@@ -18,6 +18,7 @@ def prepare_newsletter(articles, summarizer: Summarizer | None = None):
             title=art["title"], author="".join(art["author"]), source=source,
             publication_date=publication_date(art.get("date")), tldr=art.get("tldr"), abstract=art["abstract"],
             link=link, doi=art.get("doi"), keyword=art["keyword"],
+            publication_types=art.get("publication_types", ()),
             provider=provider, journal=art.get("journal"), issn=art.get("issn"),
         )
         if article_id is not None:

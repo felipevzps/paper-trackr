@@ -4,7 +4,7 @@ from pathlib import Path
 
 import requests
 
-from paper_trackr.core import reprocess
+from paper_trackr.core import enrichment, publications, reprocess
 from paper_trackr.core.db_utils import init_db, check_library, accept_journal_article
 from paper_trackr.core.biorxiv_request import search_biorxiv
 from paper_trackr.core.pubmed_request import search_pubmed
@@ -68,6 +68,10 @@ def main():
 
     add_models_parser(subparsers)
     reprocess.add_parser(subparsers)
+    enrich = subparsers.add_parser("enrich", help="refresh publication metadata for saved PubMed IDs")
+    enrich.add_argument("--batch-size", type=int, default=50, metavar="1..100")
+    tracking = subparsers.add_parser("publications", help="check saved bioRxiv DOIs for publications")
+    tracking.add_argument("--batch-size", type=int, default=20, metavar="1..100")
     subparsers.add_parser("init", help="create a new, empty library once")
 
     # subcommand: configure
@@ -109,7 +113,13 @@ def main():
     if args.command == "init":
         init_db()
         return
+    if args.command in ("publications", "enrich") and not 1 <= args.batch_size <= 100:
+        parser.error("--batch-size must be between 1 and 100")
     check_library()
+    if args.command == "enrich":
+        return enrichment.run(args.batch_size)
+    if args.command == "publications":
+        return publications.run(args.batch_size)
     if args.command == "summaries":
         return reprocess.handle(args, parser)
 
