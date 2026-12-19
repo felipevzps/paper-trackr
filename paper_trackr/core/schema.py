@@ -1,4 +1,5 @@
 """Apply ordered SQLite schema changes once, with a verified private backup."""
+from paper_trackr.core import classification, newsletter, publications
 from paper_trackr.core.identifiers import normalize_doi, canonical_link
 from contextlib import closing
 import hashlib
@@ -51,15 +52,43 @@ def add_article_sources(db):
                       SELECT id, ?, ?, ? FROM articles WHERE source=?""", (*fields, label))
 
 
-MIGRATIONS = (add_summary_history, add_article_identifiers, add_article_sources)
+MIGRATIONS = (add_summary_history, add_article_identifiers, add_article_sources, classification.backfill,
+              publications.migrate, newsletter.migrate, newsletter.views)
 
 
-def fingerprint(db):
+# Compare only tables belonging to the original schema during upgrades.
+TABLES_BY_VERSION = (
+    ("articles",),
+    ("summary_versions",),
+    ("article_identifiers",),
+    ("article_sources",),
+    ("article_classification",),
+    ("publication_checks", "article_relations"),
+    ("collection_runs", "collection_sources", "email_deliveries", "metadata_checks", "public_topics"),
+    (),  # v7 adds only views
+)
+
+
+def original_tables(version):
+    return tuple(table for group in TABLES_BY_VERSION[:version + 1] for table in group)
+
+
+TABLES = original_tables(len(MIGRATIONS))
+
+
+def fingerprint(db, tables=("articles",)):
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise sqlite3.DatabaseError("Library integrity check failed")
     result = hashlib.sha256()
-    for row in db.execute("SELECT * FROM articles ORDER BY id"):
-        result.update(repr(row).encode("utf-8"))
+    if db.execute("PRAGMA foreign_key_check").fetchone():
+        raise sqlite3.DatabaseError("Library foreign key check failed")
+    for table in tables:
+        if table not in TABLES:
+            raise ValueError("Unexpected library table")
+        cursor = db.execute(f"SELECT * FROM {table} ORDER BY rowid")
+        result.update(repr((table, cursor.description)).encode())
+        for row in cursor:
+            result.update(repr(tuple(row)).encode("utf-8"))
     return result.digest()
 
 
@@ -76,7 +105,11 @@ def snapshot(path, history, version):
             closing(sqlite3.connect(target)) as dst:
         src.backup(dst)
         dst.execute("PRAGMA journal_mode=DELETE")
-        expected = fingerprint(dst)
+        tables = original_tables(version)
+        expected = fingerprint(src, tables)
+        if fingerprint(dst, tables) != expected:
+            raise sqlite3.DatabaseError("Snapshot differs from the library")
+    history_digest = None
     if history.exists():
         copy = folder / history.name
         with history.open("rb") as src, copy.open("xb") as dst:
@@ -85,9 +118,18 @@ def snapshot(path, history, version):
             dst.flush()
             os.fsync(dst.fileno())
         with history.open("rb") as src, copy.open("rb") as dst:
-            if hashlib.file_digest(src, "sha256").digest() != hashlib.file_digest(dst, "sha256").digest():
+            history_digest = hashlib.file_digest(dst, "sha256").hexdigest()
+            if hashlib.file_digest(src, "sha256").hexdigest() != history_digest:
                 raise sqlite3.DatabaseError("History changed during backup")
-    marker.unlink()
+    with target.open("rb") as saved:
+        digest = hashlib.file_digest(saved, "sha256").hexdigest()
+    with marker.open("a") as manifest:
+        manifest.write(f"{digest}  {target.name}\n")
+        if history_digest is not None:
+            manifest.write(f"{history_digest}  {history.name}\n")
+        manifest.flush()
+        os.fsync(manifest.fileno())
+    marker.rename(folder / "SHA256SUMS")
     return expected
 
 
@@ -104,6 +146,6 @@ def upgrade(db, path, history, *, fresh=False):
         before = None if fresh else snapshot(path, history, version)
         for step in MIGRATIONS[version:]:
             step(db)
-        if before is not None and fingerprint(db) != before:
-            raise sqlite3.DatabaseError("Upgrade changed existing articles")
+        if before is not None and fingerprint(db, original_tables(version)) != before:
+            raise sqlite3.DatabaseError("Upgrade changed existing records")
         db.execute(f"PRAGMA user_version={len(MIGRATIONS)}")

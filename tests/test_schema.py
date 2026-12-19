@@ -81,3 +81,51 @@ class SchemaTests(unittest.TestCase):
                          ("EuropePMC", "Nature Methods", "1548-7091"))
         self.assertIsNone(unknown["provider"])
         self.assertIsNone(unknown["journal"])
+
+    def test_metadata_damage_rolls_back_and_backup_can_be_restored(self):
+        with closing(db_utils.open_library()) as db, db:
+            schema.add_summary_history(db)
+            db.execute("DROP TABLE article_classification")
+            db.execute("PRAGMA user_version=3")
+            expected = schema.fingerprint(db, schema.TABLES[:4])
+
+        def corrupt(db):
+            schema.classification.backfill(db)
+            db.execute("UPDATE article_sources SET provider='wrong'")
+
+        steps = (*schema.MIGRATIONS[:3], corrupt)
+        with patch.object(schema, "MIGRATIONS", steps), self.assertRaises(SystemExit):
+            db_utils.check_library()
+        folder, = (self.root / "backups").iterdir()
+        self.assertEqual(len((folder / "SHA256SUMS").read_text().splitlines()), 2)
+        with closing(sqlite3.connect(folder / "articles.db")) as saved, \
+                closing(sqlite3.connect(":memory:")) as restored, closing(db_utils.open_library()) as db:
+            saved.backup(restored)
+            for library in (db, restored):
+                self.assertEqual(library.execute("PRAGMA user_version").fetchone(), (3,))
+                self.assertEqual(schema.fingerprint(library, schema.TABLES[:4]), expected)
+                self.assertIsNone(library.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='article_classification'").fetchone())
+
+    def test_bad_snapshot_stops_before_first_migration(self):
+        with patch.object(schema, "fingerprint", side_effect=[b"source", b"bad copy"]), \
+                self.assertRaises(SystemExit):
+            db_utils.check_library()
+        folder, = (self.root / "backups").iterdir()
+        self.assertTrue((folder / ".incomplete").exists())
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (0,))
+            self.assertIsNone(db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='summary_versions'").fetchone())
+
+    def test_interruption_rolls_back_schema(self):
+        def interrupt(db):
+            schema.add_summary_history(db)
+            raise KeyboardInterrupt
+
+        with patch.object(schema, "MIGRATIONS", (interrupt,)), self.assertRaises(KeyboardInterrupt):
+            db_utils.check_library()
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (0,))
+            self.assertIsNone(db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='summary_versions'").fetchone())

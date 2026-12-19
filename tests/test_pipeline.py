@@ -1,3 +1,4 @@
+from contextlib import closing
 from pathlib import Path
 import tempfile
 import unittest
@@ -55,3 +56,12 @@ class PipelineTests(unittest.TestCase):
 
         rows = prepare_newsletter(self.articles[:1], Mock(summarize=summarize))
         self.assertEqual(rows[0]["tldr"], "Saved while waiting.")
+
+    def test_new_publications_are_classified_in_same_transaction(self):
+        self.articles[0].update(source="PubMed", publication_types=["Journal Article"])
+        self.articles[1].update(source="PPR", provider="EuropePMC")
+        prepare_newsletter(self.articles[:2])
+        with closing(db_utils.open_library()) as db:
+            self.assertEqual(db.execute("""SELECT article_id, publication_type, published_at
+                FROM article_classification ORDER BY article_id""").fetchall(),
+                [(1, "journal_article", "2025-01-01"), (2, "preprint", "2025-01-02")])
