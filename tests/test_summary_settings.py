@@ -14,6 +14,7 @@ class SummarySettingsTests(unittest.TestCase):
         self.file = root / "config/summaries.json"
         self.enterContext(patch.object(settings, "SETTINGS", self.file))
         self.enterContext(patch.object(actions, "check_library"))
+        self.enterContext(patch.object(actions.newsletter, "collection"))
         self.enterContext(patch.object(actions, "configure_email_accounts", side_effect=AssertionError))
         self.enterContext(patch.object(actions, "get_email_config", side_effect=AssertionError))
         self.enterContext(patch.object(actions, "load_search_queries", return_value=[]))

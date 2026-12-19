@@ -48,6 +48,8 @@ def render_email(articles, *, day=None):
         journal = field("journal") or field("source")
         published = display_date(field("publication_date"))
         title, author = field("title"), field("author")
+        if article.get("publication_notice"):
+            title = "Published from preprint: " + title
         topics = list(dict.fromkeys(t.strip() for t in field("keyword").split(",") if t.strip()))
         summary = field("tldr")
         abstract = field("abstract")

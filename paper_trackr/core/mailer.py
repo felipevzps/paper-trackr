@@ -9,6 +9,11 @@ from paper_trackr.core.email_renderer import render_email
 
 
 # send newsletter email with new papers
+class UncertainDelivery(SystemExit):
+    """The server may have accepted the message before the connection failed."""
+
+
+# send newsletter email with new papers
 def send_email(articles, sender_email, receiver_email, password):
     if not articles:
         return
@@ -23,12 +28,19 @@ def send_email(articles, sender_email, receiver_email, password):
     msg.attach(MIMEText(plain, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
      
+    submitting = accepted = False
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(),
                               timeout=30) as server:
             server.login(sender_email, password)
+            submitting = True
             server.sendmail(sender_email, receiver_email, msg.as_string())
-    except OSError:
+            accepted = True
+    except OSError as exc:
+        if accepted:
+            return
+        if submitting and not isinstance(exc, (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused)):
+            raise UncertainDelivery("SMTP acceptance unknown. Verify before retrying.") from None
         raise SystemExit("Email delivery failed. Check SMTP access and account settings.") from None
 
 

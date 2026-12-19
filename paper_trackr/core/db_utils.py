@@ -5,7 +5,7 @@ import re
 import html 
 import csv
 from datetime import datetime 
-from paper_trackr.core import classification, publications, schema
+from paper_trackr.core import classification, delivery, publications, schema
 from paper_trackr.config.global_settings import DB_FILE, HISTORY_FILE, private_directory
 
 def open_library():
@@ -131,7 +131,8 @@ def accept_journal_article(article):
 
 
 def save_article(title, author, source, abstract, link, keyword, publication_date=None,
-                 tldr=None, doi=None, *, provider=None, journal=None, issn=None, publication_types=()):
+                 tldr=None, doi=None, *, provider=None, journal=None, issn=None, publication_types=(),
+                 recipients=()):
     clean_abstract = clean_and_validate_abstract(abstract)
     if not clean_abstract or not link:
         return None
@@ -156,6 +157,7 @@ def save_article(title, author, source, abstract, link, keyword, publication_dat
                         VALUES (?, ?, ?, ?)""", (article_id, provider or source, journal, issn))
         classification.record(conn, article_id, source, publication_date, publication_types)
         publications.on_identifier(conn, article_id, doi)
+        delivery.enqueue(conn, article_id, recipients)
     print('    [Saved] article')
 
     log_history({
@@ -216,3 +218,10 @@ def get_articles_by_publication_date(ids, descending=True):
     articles = [dict(row) for row in c.fetchall()]
     conn.close()
     return articles
+
+
+def articles_since(previous_id):
+    """Include articles saved during a partial collection in the next HTML export."""
+    with closing(open_library()) as db:
+        ids = [row[0] for row in db.execute("SELECT id FROM articles WHERE id>?", (previous_id,))]
+    return get_articles_by_publication_date(ids) if ids else []
